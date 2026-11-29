@@ -17,7 +17,7 @@ import {
   type MarkraSyntaxNode,
 } from "./renderers.ts";
 import { moveToEditableLine } from "./blank-lines.ts";
-import { unescapeMarkdown, unquoteMarkdownTitle } from "./syntax.ts";
+import { readMarkdownDestination, unescapeMarkdown, unquoteMarkdownTitle } from "./syntax.ts";
 
 export interface MarkraImageSourceContext {
   readonly alt: string;
@@ -91,7 +91,7 @@ function imageDetails(
       state.sliceDoc(openingLabel.to, closingLabel.from),
     ),
     markdown: state.sliceDoc(node.from, node.to),
-    source: unescapeMarkdown(state.sliceDoc(url.from, url.to).trim()),
+    source: readMarkdownDestination(state.sliceDoc(url.from, url.to)),
     title: title
       ? unquoteMarkdownTitle(state.sliceDoc(title.from, title.to).trim())
       : "",

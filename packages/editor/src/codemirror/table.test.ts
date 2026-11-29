@@ -905,6 +905,21 @@ describe("tablePreviewPlugin", () => {
     ).toBe("Synthetic image");
   });
 
+  it("renders an angle-bracket image destination inside a visual table cell", () => {
+    const doc = [
+      "| Media |",
+      "| --- |",
+      "| ![Synthetic image](<assets/mock photo.png>) |",
+      "",
+      "Edit",
+    ].join("\n");
+    const view = createView(doc);
+    const image = view.dom.querySelector<HTMLImageElement>(".cm-markra-table img");
+
+    expect(image?.getAttribute("src")).toBe("assets/mock photo.png");
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
   it("reveals editable image Markdown inside a visual table cell", () => {
     const doc = [
       "| Name | Media |",
