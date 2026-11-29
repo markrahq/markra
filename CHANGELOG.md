@@ -1,3 +1,10 @@
+## [2.14.11](https://github.com/markrahq/markra/compare/v2.14.10...v2.14.11) (2026-11-29)
+
+### Bug Fixes
+
+* **editor:** keep block controls visible in narrow panes ([#807](https://github.com/markrahq/markra/issues/807)) ([8a5a049](https://github.com/markrahq/markra/commit/8a5a049c149add7bc1c3596da60351f0d7a1dfc8))
+* **editor:** render angle-bracket image destinations ([#806](https://github.com/markrahq/markra/issues/806)) ([f80faed](https://github.com/markrahq/markra/commit/f80faed0513ddb00c304d557ccbc460c8ee89fdf))
+
 ## [2.14.10](https://github.com/markrahq/markra/compare/v2.14.9...v2.14.10) (2026-11-28)
 
 ### Bug Fixes
