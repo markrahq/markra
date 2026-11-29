@@ -23,6 +23,15 @@ export function unescapeMarkdown(value: string) {
   return value.replace(markdownEscape, "$1");
 }
 
+export function readMarkdownDestination(value: string) {
+  const source = value.trim();
+  // Lezer includes the delimiters in URL nodes. Strip them before unescaping literal brackets.
+  if (source.startsWith("<") && source.endsWith(">")) {
+    return unescapeMarkdown(source.slice(1, -1));
+  }
+  return unescapeMarkdown(source);
+}
+
 export function unquoteMarkdownTitle(value: string) {
   const first = value.at(0);
   const last = value.at(-1);
