@@ -3,7 +3,7 @@ import { EditorSelection, type EditorState } from "@codemirror/state";
 import { EditorView, type EditorView as CodeMirrorView } from "@codemirror/view";
 import { defineMarkraPlugin } from "./plugin.ts";
 import type { MarkraSyntaxNode } from "./renderers.ts";
-import { unescapeMarkdown } from "./syntax.ts";
+import { readMarkdownDestination, unescapeMarkdown } from "./syntax.ts";
 
 export type MarkraLinkActivation = "click" | "modifier" | "none";
 
@@ -72,7 +72,7 @@ export function readMarkdownLinkReferences(state: EditorState) {
       const label = node.node.getChild("LinkLabel");
       const url = node.node.getChild("URL");
       if (!label || !url) return;
-      const source = unescapeMarkdown(state.sliceDoc(url.from, url.to).trim());
+      const source = readMarkdownDestination(state.sliceDoc(url.from, url.to));
       if (!source) return;
       references.set(
         normalizeMarkdownLinkLabel(state.sliceDoc(label.from, label.to)),
@@ -91,7 +91,7 @@ export function readMarkdownLinkDestination(
 ) {
   const url = node.name === "URL" ? node : node.getChild("URL");
   if (url) {
-    const source = unescapeMarkdown(state.sliceDoc(url.from, url.to).trim());
+    const source = readMarkdownDestination(state.sliceDoc(url.from, url.to));
     return source || null;
   }
   if (node.name !== "Link" || node.getChildren("LinkMark").length !== 2) {

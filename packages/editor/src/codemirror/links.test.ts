@@ -317,6 +317,21 @@ describe("linksPlugin", () => {
     );
   });
 
+  it.each([
+    ["inline", "Open [Guide](<docs/mock guide.md>)"],
+    ["reference", "Open [Guide]\n\n[Guide]: <docs/mock guide.md>"],
+  ])("opens an angle-bracket %s link destination", (_label, doc) => {
+    const open = vi.fn();
+    const view = createView(doc, { open }, doc.indexOf("Guide") + 1);
+
+    expect(runMarkraCommand(view, "link.open")).toBe(true);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({
+      source: "docs/mock guide.md",
+      target: "docs/mock guide.md",
+    }));
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
   it("does not expose or run unsafe links when the host does not resolve them", () => {
     const doc = "Open [Unsafe](javascript:alert%281%29)";
     const open = vi.fn();
