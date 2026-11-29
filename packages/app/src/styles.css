@@ -1770,6 +1770,17 @@
   }
 
   .markdown-paper {
+    --editor-paper-inline-padding: 4.5rem;
+    --markra-foldable-heading-gutter: 104px;
+    /* The centered paper already has some space outside it. Add only enough
+       padding to keep the outermost toolbar inside the scroll container. */
+    --editor-paper-side-margin: max(0px, (100% - var(--editor-paper-width)) / 2);
+    max-width: var(--editor-paper-width);
+    padding-inline-start: max(
+      var(--editor-paper-inline-padding),
+      calc(var(--markra-foldable-heading-gutter) + 4px - var(--editor-paper-side-margin))
+    );
+    padding-inline-end: var(--editor-paper-inline-padding);
     --editor-paper-bg: var(--bg-primary);
     --editor-text-primary: var(--text-primary);
     --editor-text-heading: var(--text-heading);
@@ -1830,6 +1841,12 @@
     transition:
       color 160ms ease-out,
       border-color 160ms ease-out;
+  }
+
+  @media (width < 900px) {
+    .markdown-paper {
+      --editor-paper-inline-padding: 1.3125rem;
+    }
   }
 
   [data-theme="dark"] .markdown-paper,
@@ -2493,7 +2510,7 @@
 
   .markdown-paper .cm-line.markra-heading-toggle-heading {
     @apply relative;
-    --markra-heading-toolbar-inline-start: -104px;
+    --markra-heading-toolbar-inline-start: calc(-1 * var(--markra-foldable-heading-gutter));
   }
 
   .markdown-paper .markra-heading-toggle-button {

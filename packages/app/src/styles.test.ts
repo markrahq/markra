@@ -743,7 +743,7 @@ describe("editor stylesheet", () => {
 
     expect(foldableHeadingRuleStart).toBeGreaterThanOrEqual(0);
     expect(foldableHeadingRule).toContain(
-      "--markra-heading-toolbar-inline-start: -104px",
+      "--markra-heading-toolbar-inline-start: calc(-1 * var(--markra-foldable-heading-gutter));",
     );
     expect(foldableHeadingRule).not.toContain("top:");
   });

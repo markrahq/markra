@@ -3556,7 +3556,7 @@ describe("Markra workspace", () => {
 
     await expectVisibleMarkdownText("Welcome to Markra");
     expect(screen.getByLabelText("Markdown editor")).toHaveStyle({
-      maxWidth: "860px"
+      "--editor-paper-width": "860px"
     });
 
     const resizeHandle = await screen.findByRole("separator", { name: "Resize editor width" });
@@ -3573,7 +3573,7 @@ describe("Markra workspace", () => {
     fireEvent.pointerUp(window);
 
     expect(screen.getByLabelText("Markdown editor")).toHaveStyle({
-      maxWidth: "980px"
+      "--editor-paper-width": "980px"
     });
     await waitFor(() => expect(mockedSaveStoredEditorPreferences).toHaveBeenCalledWith(expect.objectContaining({
       contentWidth: "default",
@@ -3605,7 +3605,7 @@ describe("Markra workspace", () => {
 
       await expectVisibleMarkdownText("Welcome to Markra");
       expect(screen.getByLabelText("Markdown editor")).toHaveStyle({
-        maxWidth: "860px"
+        "--editor-paper-width": "860px"
       });
       expect(screen.getByRole("separator", { name: "Resize editor width" })).toHaveAttribute("aria-valuenow", "860");
     } finally {
@@ -3625,7 +3625,7 @@ describe("Markra workspace", () => {
 
       await expectVisibleMarkdownText("Welcome to Markra");
       expect(screen.getByLabelText("Markdown editor")).toHaveStyle({
-        maxWidth: "860px"
+        "--editor-paper-width": "860px"
       });
       expect(screen.getByRole("separator", { name: "Resize editor width" })).toHaveAttribute("aria-valuenow", "860");
     } finally {
@@ -3647,7 +3647,7 @@ describe("Markra workspace", () => {
       fireEvent.pointerUp(window);
 
       expect(screen.getByLabelText("Markdown editor")).toHaveStyle({
-        maxWidth: "980px"
+        "--editor-paper-width": "980px"
       });
       await waitFor(() => expect(mockedSaveStoredEditorPreferences).toHaveBeenCalledWith(expect.objectContaining({
         contentWidth: "default",
@@ -3665,7 +3665,7 @@ describe("Markra workspace", () => {
     try {
       await expectVisibleMarkdownText("Welcome to Markra");
       expect(screen.getByLabelText("Markdown editor")).toHaveStyle({
-        maxWidth: "860px"
+        "--editor-paper-width": "860px"
       });
       expect(screen.getByRole("separator", { name: "Resize editor width" })).toBeInTheDocument();
 
