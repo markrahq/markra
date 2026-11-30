@@ -137,10 +137,16 @@ function linkNodeAt(state: EditorState, position: number) {
   return null;
 }
 
+// Inline links and reference definitions carry explicit destinations; only bare URLs and autolinks infer a scheme.
+export function isExplicitLinkDestination(node: MarkraSyntaxNode) {
+  return node.name === "Link" ||
+    (node.name === "URL" && node.parent?.name === "LinkReference");
+}
+
 function linkSource(state: EditorState, node: MarkraSyntaxNode) {
   const source = readMarkdownLinkDestination(state, node);
   if (!source) return null;
-  return node.name === "Link" ? source : resolveAutolinkTarget(source);
+  return isExplicitLinkDestination(node) ? source : resolveAutolinkTarget(source);
 }
 
 function resolvedLinkSource(

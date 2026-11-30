@@ -332,6 +332,28 @@ describe("linksPlugin", () => {
     expect(view.state.doc.toString()).toBe(doc);
   });
 
+  it.each([
+    ["reference label", "Guide]\n"],
+    ["reference definition", "docs/"],
+  ])("opens a reference destination from its %s", (_label, marker) => {
+    const doc = "Open [Guide]\n\n[Guide]: <docs/mock@sample.test.md>";
+    const open = vi.fn();
+    const view = createView(doc, { open }, doc.lastIndexOf(marker) + 1);
+    const hrefs = Array.from(
+      view.dom.querySelectorAll("[href]"),
+      (link) => link.getAttribute("href"),
+    );
+
+    expect(hrefs).not.toHaveLength(0);
+    expect(new Set(hrefs)).toEqual(new Set(["docs/mock@sample.test.md"]));
+    expect(runMarkraCommand(view, "link.open")).toBe(true);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({
+      source: "docs/mock@sample.test.md",
+      target: "docs/mock@sample.test.md",
+    }));
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
   it("does not expose or run unsafe links when the host does not resolve them", () => {
     const doc = "Open [Unsafe](javascript:alert%281%29)";
     const open = vi.fn();

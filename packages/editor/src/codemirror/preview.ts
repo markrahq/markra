@@ -23,6 +23,7 @@ import {
   type MarkraSyntaxNode,
 } from "./renderers.ts";
 import {
+  isExplicitLinkDestination,
   readMarkdownLinkDestination,
   readMarkdownLinkReferences,
   resolveAutolinkTarget,
@@ -292,15 +293,16 @@ export interface LivePreviewConfig {
 }
 
 function resolveLinkHref(
-  nodeName: string,
+  node: MarkraSyntaxNode,
   source: string,
   view: EditorView,
   resolveTarget: LivePreviewConfig["resolveLinkTarget"],
 ) {
-  const candidate = nodeName === "Link" ? source : resolveAutolinkTarget(source);
+  const explicit = isExplicitLinkDestination(node);
+  const candidate = explicit ? source : resolveAutolinkTarget(source);
   if (!candidate) return null;
   if (!resolveTarget) {
-    return nodeName === "Link" ? resolveSafeLinkTarget(candidate) : candidate;
+    return explicit ? resolveSafeLinkTarget(candidate) : candidate;
   }
 
   let target: string | null;
@@ -699,7 +701,7 @@ function buildDecorations(
         ? readMarkdownLinkDestination(state, node.node, referenceTargets)
         : null;
       const linkHref = linkSource
-        ? resolveLinkHref(node.name, linkSource, view, resolveLinkTarget)
+        ? resolveLinkHref(node.node, linkSource, view, resolveLinkTarget)
         : null;
       const linkRevealed = linkLike && isRevealed({
         view,
