@@ -36,12 +36,15 @@ const scheme = /^([a-z][a-z\d+.-]*):/iu;
 const safeSchemes = new Set(["http", "https", "mailto", "tel"]);
 
 export function resolveSafeLinkTarget(source: string) {
-  const candidate = unescapeMarkdown(source.trim());
+  const target = source.trim();
+  // Callers pass destinations that are already unescaped. Check the unescaped form so
+  // escaped schemes stay blocked, but keep literal backslashes in the returned target.
+  const candidate = unescapeMarkdown(target);
   if (!candidate || unsafeCodePoint.test(candidate)) return null;
 
   const matchedScheme = scheme.exec(candidate)?.[1]?.toLocaleLowerCase();
-  if (!matchedScheme) return candidate;
-  return safeSchemes.has(matchedScheme) ? candidate : null;
+  if (!matchedScheme) return target;
+  return safeSchemes.has(matchedScheme) ? target : null;
 }
 
 export function resolveAutolinkTarget(source: string) {

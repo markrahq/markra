@@ -1406,6 +1406,53 @@ describe("CodeMirrorPaperSurface", () => {
     expect(view.state.doc.toString()).toBe(doc);
   });
 
+  it("modifier-clicks escaped visual table links like paragraph links", () => {
+    const onEditorReady = vi.fn();
+    const openExternalUrl = vi.fn();
+    const doc = [
+      "[Draft](docs\\\\-draft.md)",
+      "",
+      "| Name | Link |",
+      "| --- | --- |",
+      "| Row | [Draft](docs\\\\-draft.md) |",
+    ].join("\n");
+    render(
+      <CodeMirrorPaperSurface
+        autoFocus={false}
+        initialContent={doc}
+        onEditorReady={onEditorReady}
+        onMarkdownChange={() => {}}
+        openExternalUrl={openExternalUrl}
+      />,
+    );
+    const view = onEditorReady.mock.calls[0]?.[0] as EditorView;
+
+    const paragraphLink = view.dom.querySelector<HTMLElement>(
+      ".cm-line .cm-markra-link",
+    );
+    const tableLink = view.dom.querySelector<HTMLAnchorElement>(
+      ".cm-markra-table tbody a",
+    );
+    expect(paragraphLink).not.toBeNull();
+    expect(tableLink).not.toBeNull();
+    for (const link of [paragraphLink, tableLink]) {
+      act(() => {
+        link?.dispatchEvent(new MouseEvent("mousedown", {
+          bubbles: true,
+          button: 0,
+          cancelable: true,
+          ctrlKey: true,
+        }));
+      });
+    }
+
+    expect(openExternalUrl.mock.calls).toEqual([
+      ["docs\\-draft.md"],
+      ["docs\\-draft.md"],
+    ]);
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
   it("opens and applies CodeMirror spellcheck suggestions with the configured shortcut", async () => {
     const onEditorReady = vi.fn();
     const spellchecker = {
