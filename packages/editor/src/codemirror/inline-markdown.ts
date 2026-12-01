@@ -13,7 +13,7 @@ import { markraHighlight } from "./highlight.ts";
 import { resolveSafeImageSource } from "./image.ts";
 import {
   resolveAutolinkTarget,
-  resolveSafeLinkTarget,
+  validateLinkTarget,
 } from "./links.ts";
 import { readMarkdownDestination, unescapeMarkdown, unquoteMarkdownTitle } from "./syntax.ts";
 
@@ -66,7 +66,7 @@ function resolveLinkHref(
   if (!resolveTarget) {
     return autolink
       ? resolveAutolinkTarget(linkSource)
-      : resolveSafeLinkTarget(linkSource);
+      : validateLinkTarget(linkSource);
   }
 
   const candidate = autolink

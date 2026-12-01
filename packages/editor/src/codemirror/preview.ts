@@ -27,7 +27,7 @@ import {
   readMarkdownLinkDestination,
   readMarkdownLinkReferences,
   resolveAutolinkTarget,
-  resolveSafeLinkTarget,
+  validateLinkTarget,
   type MarkraLinkSourceContext,
 } from "./links.ts";
 import { getCodeMirrorSearchState } from "./search.ts";
@@ -302,7 +302,7 @@ function resolveLinkHref(
   const candidate = explicit ? source : resolveAutolinkTarget(source);
   if (!candidate) return null;
   if (!resolveTarget) {
-    return explicit ? resolveSafeLinkTarget(candidate) : candidate;
+    return explicit ? validateLinkTarget(candidate) : candidate;
   }
 
   let target: string | null;

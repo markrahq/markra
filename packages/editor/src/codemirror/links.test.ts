@@ -43,6 +43,9 @@ describe("linksPlugin", () => {
     expect(resolveSafeLinkTarget("https://example.test/docs")).toBe(
       "https://example.test/docs",
     );
+    expect(resolveSafeLinkTarget("https\\://example.test/docs")).toBe(
+      "https://example.test/docs",
+    );
     expect(resolveSafeLinkTarget("mailto:author@example.test")).toBe(
       "mailto:author@example.test",
     );

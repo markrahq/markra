@@ -1406,15 +1406,18 @@ describe("CodeMirrorPaperSurface", () => {
     expect(view.state.doc.toString()).toBe(doc);
   });
 
-  it("modifier-clicks escaped visual table links like paragraph links", () => {
+  it.each([
+    ["docs\\\\-draft.md", "docs\\-draft.md"],
+    ["docs\\\\:draft.md", "docs\\:draft.md"],
+  ])("opens %s the same way in a paragraph and a table", (destination, target) => {
     const onEditorReady = vi.fn();
     const openExternalUrl = vi.fn();
     const doc = [
-      "[Draft](docs\\\\-draft.md)",
+      `[Draft](${destination})`,
       "",
       "| Name | Link |",
       "| --- | --- |",
-      "| Row | [Draft](docs\\\\-draft.md) |",
+      `| Row | [Draft](${destination}) |`,
     ].join("\n");
     render(
       <CodeMirrorPaperSurface
@@ -1436,6 +1439,7 @@ describe("CodeMirrorPaperSurface", () => {
     expect(paragraphLink).not.toBeNull();
     expect(tableLink).not.toBeNull();
     for (const link of [paragraphLink, tableLink]) {
+      expect(link?.getAttribute("href")).toBe(target);
       act(() => {
         link?.dispatchEvent(new MouseEvent("mousedown", {
           bubbles: true,
@@ -1447,8 +1451,8 @@ describe("CodeMirrorPaperSurface", () => {
     }
 
     expect(openExternalUrl.mock.calls).toEqual([
-      ["docs\\-draft.md"],
-      ["docs\\-draft.md"],
+      [target],
+      [target],
     ]);
     expect(view.state.doc.toString()).toBe(doc);
   });

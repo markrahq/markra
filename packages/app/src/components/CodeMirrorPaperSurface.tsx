@@ -32,12 +32,12 @@ import {
   reconfigureCodeMirrorVimMode,
   replaceCodeMirrorMarkdown,
   replaceCodeMirrorSpellcheckMatch,
-  resolveSafeLinkTarget,
   tableFragmentMergePlugin,
   tablePreviewPlugin,
   trailingSpacePlugin,
   updateCodeMirrorHeadingAnchors,
   updateCodeMirrorSpellcheckOptions,
+  validateLinkTarget,
   type MarkraPlugin,
 } from "@markra/editor/codemirror";
 import type {
@@ -191,7 +191,7 @@ function markdownExtension({
               : null;
           }
           return openExternalUrl()
-            ? resolveSafeLinkTarget(source)
+            ? validateLinkTarget(source)
             : null;
         },
     }

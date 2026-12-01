@@ -36,27 +36,29 @@ const scheme = /^([a-z][a-z\d+.-]*):/iu;
 const safeSchemes = new Set(["http", "https", "mailto", "tel"]);
 
 export function resolveSafeLinkTarget(source: string) {
-  const target = source.trim();
-  // Callers pass destinations that are already unescaped. Check the unescaped form so
-  // escaped schemes stay blocked, but keep literal backslashes in the returned target.
-  const candidate = unescapeMarkdown(target);
-  if (!candidate || unsafeCodePoint.test(candidate)) return null;
+  return validateLinkTarget(unescapeMarkdown(source));
+}
 
-  const matchedScheme = scheme.exec(candidate)?.[1]?.toLocaleLowerCase();
+export function validateLinkTarget(source: string) {
+  // After Markdown parsing, a remaining backslash can be part of a local path.
+  const target = source.trim();
+  if (!target || unsafeCodePoint.test(target)) return null;
+
+  const matchedScheme = scheme.exec(target)?.[1]?.toLocaleLowerCase();
   if (!matchedScheme) return target;
   return safeSchemes.has(matchedScheme) ? target : null;
 }
 
 export function resolveAutolinkTarget(source: string) {
   const candidate = unescapeMarkdown(source.trim());
-  if (scheme.test(candidate)) return resolveSafeLinkTarget(candidate);
+  if (scheme.test(candidate)) return validateLinkTarget(candidate);
   if (/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(candidate)) {
-    return resolveSafeLinkTarget(`mailto:${candidate}`);
+    return validateLinkTarget(`mailto:${candidate}`);
   }
   if (/^www\./iu.test(candidate)) {
-    return resolveSafeLinkTarget(`http://${candidate}`);
+    return validateLinkTarget(`http://${candidate}`);
   }
-  return resolveSafeLinkTarget(candidate);
+  return validateLinkTarget(candidate);
 }
 
 function normalizeMarkdownLinkLabel(source: string) {
@@ -163,7 +165,7 @@ function resolvedLinkSource(
   try {
     target = resolver
       ? resolver(sourceContext)
-      : resolveSafeLinkTarget(source);
+      : validateLinkTarget(source);
   } catch {
     return null;
   }
