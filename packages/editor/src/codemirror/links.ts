@@ -3,7 +3,7 @@ import { EditorSelection, type EditorState } from "@codemirror/state";
 import { EditorView, type EditorView as CodeMirrorView } from "@codemirror/view";
 import { defineMarkraPlugin } from "./plugin.ts";
 import type { MarkraSyntaxNode } from "./renderers.ts";
-import { unescapeMarkdown } from "./syntax.ts";
+import { readMarkdownDestination, unescapeMarkdown } from "./syntax.ts";
 
 export type MarkraLinkActivation = "click" | "modifier" | "none";
 
@@ -36,24 +36,29 @@ const scheme = /^([a-z][a-z\d+.-]*):/iu;
 const safeSchemes = new Set(["http", "https", "mailto", "tel"]);
 
 export function resolveSafeLinkTarget(source: string) {
-  const candidate = unescapeMarkdown(source.trim());
-  if (!candidate || unsafeCodePoint.test(candidate)) return null;
+  return validateLinkTarget(unescapeMarkdown(source));
+}
 
-  const matchedScheme = scheme.exec(candidate)?.[1]?.toLocaleLowerCase();
-  if (!matchedScheme) return candidate;
-  return safeSchemes.has(matchedScheme) ? candidate : null;
+export function validateLinkTarget(source: string) {
+  // After Markdown parsing, a remaining backslash can be part of a local path.
+  const target = source.trim();
+  if (!target || unsafeCodePoint.test(target)) return null;
+
+  const matchedScheme = scheme.exec(target)?.[1]?.toLocaleLowerCase();
+  if (!matchedScheme) return target;
+  return safeSchemes.has(matchedScheme) ? target : null;
 }
 
 export function resolveAutolinkTarget(source: string) {
   const candidate = unescapeMarkdown(source.trim());
-  if (scheme.test(candidate)) return resolveSafeLinkTarget(candidate);
+  if (scheme.test(candidate)) return validateLinkTarget(candidate);
   if (/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(candidate)) {
-    return resolveSafeLinkTarget(`mailto:${candidate}`);
+    return validateLinkTarget(`mailto:${candidate}`);
   }
   if (/^www\./iu.test(candidate)) {
-    return resolveSafeLinkTarget(`http://${candidate}`);
+    return validateLinkTarget(`http://${candidate}`);
   }
-  return resolveSafeLinkTarget(candidate);
+  return validateLinkTarget(candidate);
 }
 
 function normalizeMarkdownLinkLabel(source: string) {
@@ -72,7 +77,7 @@ export function readMarkdownLinkReferences(state: EditorState) {
       const label = node.node.getChild("LinkLabel");
       const url = node.node.getChild("URL");
       if (!label || !url) return;
-      const source = unescapeMarkdown(state.sliceDoc(url.from, url.to).trim());
+      const source = readMarkdownDestination(state.sliceDoc(url.from, url.to));
       if (!source) return;
       references.set(
         normalizeMarkdownLinkLabel(state.sliceDoc(label.from, label.to)),
@@ -91,7 +96,7 @@ export function readMarkdownLinkDestination(
 ) {
   const url = node.name === "URL" ? node : node.getChild("URL");
   if (url) {
-    const source = unescapeMarkdown(state.sliceDoc(url.from, url.to).trim());
+    const source = readMarkdownDestination(state.sliceDoc(url.from, url.to));
     return source || null;
   }
   if (node.name !== "Link" || node.getChildren("LinkMark").length !== 2) {
@@ -134,10 +139,16 @@ function linkNodeAt(state: EditorState, position: number) {
   return null;
 }
 
+// Inline links and reference definitions carry explicit destinations; only bare URLs and autolinks infer a scheme.
+export function isExplicitLinkDestination(node: MarkraSyntaxNode) {
+  return node.name === "Link" ||
+    (node.name === "URL" && node.parent?.name === "LinkReference");
+}
+
 function linkSource(state: EditorState, node: MarkraSyntaxNode) {
   const source = readMarkdownLinkDestination(state, node);
   if (!source) return null;
-  return node.name === "Link" ? source : resolveAutolinkTarget(source);
+  return isExplicitLinkDestination(node) ? source : resolveAutolinkTarget(source);
 }
 
 function resolvedLinkSource(
@@ -154,7 +165,7 @@ function resolvedLinkSource(
   try {
     target = resolver
       ? resolver(sourceContext)
-      : resolveSafeLinkTarget(source);
+      : validateLinkTarget(source);
   } catch {
     return null;
   }

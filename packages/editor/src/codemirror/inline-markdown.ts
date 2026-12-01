@@ -13,7 +13,7 @@ import { markraHighlight } from "./highlight.ts";
 import { resolveSafeImageSource } from "./image.ts";
 import {
   resolveAutolinkTarget,
-  resolveSafeLinkTarget,
+  validateLinkTarget,
 } from "./links.ts";
 import { readMarkdownDestination, unescapeMarkdown, unquoteMarkdownTitle } from "./syntax.ts";
 
@@ -66,12 +66,12 @@ function resolveLinkHref(
   if (!resolveTarget) {
     return autolink
       ? resolveAutolinkTarget(linkSource)
-      : resolveSafeLinkTarget(linkSource);
+      : validateLinkTarget(linkSource);
   }
 
   const candidate = autolink
     ? resolveAutolinkTarget(linkSource)
-    : unescapeMarkdown(linkSource);
+    : linkSource;
   if (!candidate) return null;
   let target: string | null;
   try {
@@ -332,14 +332,11 @@ function renderLink(
     return;
   }
 
-  const href = resolveLinkHref(
-    source.slice(url.from, url.to).trim(),
-    false,
-    context.options,
-  );
+  const linkSource = readMarkdownDestination(source.slice(url.from, url.to));
+  const href = resolveLinkHref(linkSource, false, context.options);
   const element = ownerDocument.createElement(href ? "a" : "span");
   element.dataset.markraLinkMarkdown = source.slice(node.from, node.to);
-  element.dataset.markraLinkSource = source.slice(url.from, url.to).trim();
+  element.dataset.markraLinkSource = linkSource;
   if (href) {
     element.setAttribute("href", href);
     element.draggable = false;

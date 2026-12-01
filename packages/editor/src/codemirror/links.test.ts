@@ -43,6 +43,9 @@ describe("linksPlugin", () => {
     expect(resolveSafeLinkTarget("https://example.test/docs")).toBe(
       "https://example.test/docs",
     );
+    expect(resolveSafeLinkTarget("https\\://example.test/docs")).toBe(
+      "https://example.test/docs",
+    );
     expect(resolveSafeLinkTarget("mailto:author@example.test")).toBe(
       "mailto:author@example.test",
     );
@@ -315,6 +318,43 @@ describe("linksPlugin", () => {
         view,
       }),
     );
+  });
+
+  it.each([
+    ["inline", "Open [Guide](<docs/mock guide.md>)"],
+    ["reference", "Open [Guide]\n\n[Guide]: <docs/mock guide.md>"],
+  ])("opens an angle-bracket %s link destination", (_label, doc) => {
+    const open = vi.fn();
+    const view = createView(doc, { open }, doc.indexOf("Guide") + 1);
+
+    expect(runMarkraCommand(view, "link.open")).toBe(true);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({
+      source: "docs/mock guide.md",
+      target: "docs/mock guide.md",
+    }));
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
+  it.each([
+    ["reference label", "Guide]\n"],
+    ["reference definition", "docs/"],
+  ])("opens a reference destination from its %s", (_label, marker) => {
+    const doc = "Open [Guide]\n\n[Guide]: <docs/mock@sample.test.md>";
+    const open = vi.fn();
+    const view = createView(doc, { open }, doc.lastIndexOf(marker) + 1);
+    const hrefs = Array.from(
+      view.dom.querySelectorAll("[href]"),
+      (link) => link.getAttribute("href"),
+    );
+
+    expect(hrefs).not.toHaveLength(0);
+    expect(new Set(hrefs)).toEqual(new Set(["docs/mock@sample.test.md"]));
+    expect(runMarkraCommand(view, "link.open")).toBe(true);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({
+      source: "docs/mock@sample.test.md",
+      target: "docs/mock@sample.test.md",
+    }));
+    expect(view.state.doc.toString()).toBe(doc);
   });
 
   it("does not expose or run unsafe links when the host does not resolve them", () => {

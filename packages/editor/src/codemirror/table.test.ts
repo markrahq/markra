@@ -905,6 +905,32 @@ describe("tablePreviewPlugin", () => {
     ).toBe("Synthetic image");
   });
 
+  it("opens an angle-bracket link destination inside a visual table cell", () => {
+    const doc = [
+      "| Link |",
+      "| --- |",
+      "| [Guide](<docs/mock guide.md>) |",
+      "",
+      "Edit",
+    ].join("\n");
+    const open = vi.fn();
+    const view = createView(doc, tablePreviewPlugin({ links: { open } }));
+    const link = view.dom.querySelector<HTMLAnchorElement>(".cm-markra-table a");
+
+    expect(link?.getAttribute("href")).toBe("docs/mock guide.md");
+    expect(link?.dispatchEvent(new MouseEvent("mousedown", {
+      bubbles: true,
+      button: 0,
+      cancelable: true,
+      metaKey: true,
+    }))).toBe(false);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({
+      source: "docs/mock guide.md",
+      target: "docs/mock guide.md",
+    }));
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
   it("renders an angle-bracket image destination inside a visual table cell", () => {
     const doc = [
       "| Media |",
