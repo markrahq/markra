@@ -1,3 +1,9 @@
+## [2.14.12](https://github.com/markrahq/markra/compare/v2.14.11...v2.14.12) (2026-12-02)
+
+### Bug Fixes
+
+* **editor:** open angle-bracket link destinations ([#808](https://github.com/markrahq/markra/issues/808)) ([be7a6f6](https://github.com/markrahq/markra/commit/be7a6f63b3ff228019cf3d3a7be567d194376d1d))
+
 ## [2.14.11](https://github.com/markrahq/markra/compare/v2.14.10...v2.14.11) (2026-11-29)
 
 ### Bug Fixes
