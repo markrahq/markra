@@ -7548,6 +7548,87 @@ describe("Markra workspace", () => {
     await waitFor(() => expect(view.state.doc.toString()).toContain("**Sample** text."));
   });
 
+  it("keeps the floating selection toolbar visible across expanding selections when AI quick input is also enabled", async () => {
+    mockedGetStoredEditorPreferences.mockResolvedValue(createStoredEditorPreferences({
+      showAiQuickInputOnSelection: true,
+      showAiSelectionToolbarOnSelection: true
+    }));
+    const { container } = renderApp();
+
+    await expectVisibleCodeMirrorText(container, "Welcome to Markra");
+    await settleEditorUpdates();
+    const visualView = getVisibleCodeMirrorView(container);
+    const from = findEditorTextPosition(visualView, "Welcome");
+
+    act(() => {
+      visualView.focus();
+      visualView.dispatch({
+        selection: EditorSelection.range(from, from + 1)
+      });
+    });
+
+    await screen.findByRole("textbox", { name: "AI command" });
+    await screen.findByRole("toolbar", { name: "AI quick actions" });
+
+    act(() => {
+      visualView.dispatch({
+        selection: EditorSelection.range(from, from + "Welcome".length)
+      });
+    });
+    await settleEditorUpdates();
+
+    const toolbar = screen.getByRole("toolbar", { name: "AI quick actions" });
+    expect(screen.getByRole("textbox", { name: "AI command" })).toBeInTheDocument();
+    const bold = within(toolbar).getByRole("button", { name: "Bold" });
+    fireEvent.mouseDown(bold);
+    fireEvent.click(bold);
+
+    await waitFor(() => {
+      expect(visualView.state.doc.toString()).toContain("**Welcome** to Markra");
+    });
+    expect(visualView.state.sliceDoc(
+      visualView.state.selection.main.from,
+      visualView.state.selection.main.to
+    )).toBe("Welcome");
+    expect(screen.getByRole("textbox", { name: "AI command" })).toBeInTheDocument();
+  });
+
+  it("keeps the floating selection toolbar hidden while a manually opened AI command bar is active", async () => {
+    mockedGetStoredEditorPreferences.mockResolvedValue(createStoredEditorPreferences({
+      showAiQuickInputOnSelection: false,
+      showAiSelectionToolbarOnSelection: true
+    }));
+    const { container } = renderApp();
+
+    await expectVisibleCodeMirrorText(container, "Welcome to Markra");
+    await settleEditorUpdates();
+    const visualView = getVisibleCodeMirrorView(container);
+    const from = findEditorTextPosition(visualView, "Welcome");
+
+    act(() => {
+      visualView.focus();
+      visualView.dispatch({
+        selection: EditorSelection.range(from, from + "Welcome".length)
+      });
+    });
+
+    const toolbar = await screen.findByRole("toolbar", { name: "AI quick actions" });
+    fireEvent.click(within(toolbar).getByRole("button", { name: "AI command" }));
+
+    await screen.findByRole("textbox", { name: "AI command" });
+    expect(screen.queryByRole("toolbar", { name: "AI quick actions" })).not.toBeInTheDocument();
+
+    act(() => {
+      visualView.dispatch({
+        selection: EditorSelection.range(from, from + "Welcome to".length)
+      });
+    });
+    await settleEditorUpdates();
+
+    expect(screen.getByRole("textbox", { name: "AI command" })).toBeInTheDocument();
+    expect(screen.queryByRole("toolbar", { name: "AI quick actions" })).not.toBeInTheDocument();
+  });
+
   it("applies inline formatting from the selection toolbar to the live CodeMirror selection", async () => {
     mockedGetStoredEditorPreferences.mockResolvedValue(createStoredEditorPreferences({
       showAiQuickInputOnSelection: false,

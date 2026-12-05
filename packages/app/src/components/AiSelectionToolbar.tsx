@@ -354,6 +354,7 @@ export function AiSelectionToolbar({
       ? createPortal(
           <div
             className="pointer-events-auto fixed z-60 grid grid-cols-3 gap-1 rounded-md border border-(--border-default) bg-(--bg-primary) p-1 shadow-(--ai-command-popover-shadow)"
+            data-selection-toolbar-surface="true"
             onMouseDown={preserveEditorSelection}
             ref={headingLevelMenuRef}
             style={headingLevelMenuStyle}
@@ -400,6 +401,7 @@ export function AiSelectionToolbar({
   return (
     <section
       className={`ai-selection-toolbar pointer-events-none fixed z-50 -translate-x-1/2 ${toolbarPlacementClass} animate-[markra-ai-float-in_160ms_ease-out_both] motion-reduce:animate-none`}
+      data-selection-toolbar-surface="true"
       onMouseDown={preserveEditorSelection}
       ref={toolbarRef}
       style={style}
