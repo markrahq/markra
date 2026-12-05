@@ -337,7 +337,14 @@ export function AiCommandBar({
     if (!open) return;
 
     const handleOutsideClick = (event: MouseEvent) => {
-      if (commandRef.current?.contains(event.target as Node)) return;
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (commandRef.current?.contains(target)) return;
+
+      // Keep both surfaces usable when the floating selection toolbar coexists with
+      // the quick input; closing on mousedown would unmount the toolbar before click fires.
+      const targetElement = target instanceof Element ? target : target.parentElement;
+      if (targetElement?.closest("[data-selection-toolbar-surface=\"true\"]")) return;
 
       const state = commandStateRef.current;
       if (!busy && !aiResult && !prompt.trim() && (state === "compact" || state === "expanded")) {

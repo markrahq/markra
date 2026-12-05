@@ -62,6 +62,30 @@ describe("AiCommandBar", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps an idle compact command open when mousedown targets the floating selection toolbar surface", () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <div data-selection-toolbar-surface="true">
+          <button type="button">Bold</button>
+        </div>
+        <AiCommandBar
+          language="en"
+          open
+          prompt=""
+          submitting={false}
+          onClose={onClose}
+          onPromptChange={vi.fn()}
+          onSubmit={vi.fn()}
+        />
+      </>
+    );
+
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Bold" }));
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("closes an idle expanded command when clicking outside it", () => {
     const onClose = vi.fn();
     render(

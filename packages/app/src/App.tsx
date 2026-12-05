@@ -1857,10 +1857,15 @@ function WorkspaceApp() {
     // Keep a useful selection helper when this runtime cannot provide the AI quick input.
     const showSelectionToolbar = editorPreferences.preferences.showAiSelectionToolbarOnSelection ||
       (!aiFeatureEnabled && editorPreferences.preferences.showAiQuickInputOnSelection);
+    // Only suppress selection helpers for an open AI command bar when quick input
+    // does not auto-open on selection; otherwise the first drag-selection update
+    // opens the command bar and clears the floating toolbar on the next update.
+    const blockSelectionHelperForOpenAiCommand =
+      aiCommand.open && !hideInlineAiCommandForAgentPanel && !showQuickInput;
 
     if (
       (!showQuickInput && !showSelectionToolbar)
-      || (aiCommand.open && !hideInlineAiCommandForAgentPanel)
+      || blockSelectionHelperForOpenAiCommand
       || aiCommand.submitting
     ) {
       setAiSelectionToolbarAnchor(null);
@@ -1873,14 +1878,14 @@ function WorkspaceApp() {
         getEditorSelectionAnchor() ?? selectionAnchorFromDomSelection(window.getSelection())
       );
     } else if (!hideInlineAiCommandForAgentPanel) {
-      aiCommand.openAiCommand(automaticSelection);
+      if (!aiCommand.open) aiCommand.openAiCommand(automaticSelection);
       return;
     } else {
       setAiSelectionToolbarAnchor(null);
       return;
     }
 
-    if (showQuickInput && !hideInlineAiCommandForAgentPanel) {
+    if (showQuickInput && !hideInlineAiCommandForAgentPanel && !aiCommand.open) {
       aiCommand.openAiCommand(automaticSelection);
     }
   }, [
