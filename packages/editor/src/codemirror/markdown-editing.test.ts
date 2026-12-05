@@ -493,6 +493,210 @@ describe("markdownEditingPlugin", () => {
     expect(view.state.doc.toString()).toBe(doc);
   });
 
+  it("keeps the native caret after the checkbox when indenting an empty task item", () => {
+    const doc = "- [ ] Example";
+    const view = createView(doc, doc.length);
+    view.focus();
+
+    expect(press(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n- [ ] ");
+
+    expect(press(view, "Tab")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n  - [ ] ");
+    expect(view.state.selection.main.head).toBe(view.state.doc.length);
+    expect(view.state.selection.main.assoc).toBe(1);
+
+    const lines = view.dom.querySelectorAll<HTMLElement>(".cm-line");
+    const taskLine = lines[1];
+    const taskWidget = taskLine?.querySelector(".cm-markra-task-widget");
+    const nativeSelection = document.getSelection();
+    expect(taskLine).toBeDefined();
+    expect(taskWidget).not.toBeNull();
+    const widgetIndex = taskLine && taskWidget
+      ? [...taskLine.childNodes].indexOf(taskWidget)
+      : -1;
+    expect(nativeSelection?.anchorNode).toBe(taskLine);
+    expect(nativeSelection?.anchorOffset ?? -1).toBeGreaterThan(widgetIndex);
+
+    // Editing an earlier line shifts the task marker offset without recreating
+    // the checkbox DOM node.
+    const checkboxAfterTab = taskLine?.querySelector<HTMLInputElement>(
+      ".cm-markra-task-checkbox",
+    );
+    expect(checkboxAfterTab).not.toBeNull();
+    view.dispatch({ changes: { from: 6, insert: "Updated " } });
+    expect(
+      view.dom.querySelectorAll<HTMLInputElement>(".cm-markra-task-checkbox")[1],
+    ).toBe(checkboxAfterTab);
+    view.dispatch({ changes: { from: 6, to: 14 } });
+
+    // Clicking the checkbox after Tab must still toggle the shifted marker.
+    const activeCheckbox = view.dom.querySelectorAll<HTMLInputElement>(
+      ".cm-markra-task-checkbox",
+    )[1];
+    activeCheckbox?.click();
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n  - [x] ");
+    view.dom
+      .querySelectorAll<HTMLInputElement>(".cm-markra-task-checkbox")[1]
+      ?.click();
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n  - [ ] ");
+
+    // Repeated Tab and Shift+Tab keep the caret after the checkbox.
+    view.dispatch({
+      selection: EditorSelection.create([
+        EditorSelection.cursor(view.state.doc.length, 1),
+      ]),
+    });
+    expect(press(view, "Tab")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n    - [ ] ");
+    expect(view.state.selection.main.head).toBe(view.state.doc.length);
+    expect(view.state.selection.main.assoc).toBe(1);
+
+    expect(press(view, "Tab", { shiftKey: true })).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n  - [ ] ");
+    expect(view.state.selection.main.head).toBe(view.state.doc.length);
+    expect(view.state.selection.main.assoc).toBe(1);
+
+    view.dispatch(
+      view.state.replaceSelection("s"),
+      { userEvent: "input.type" },
+    );
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n  - [ ] s");
+  });
+
+  it("deletes a hidden task prefix cleanly on Backspace and keeps atomic cursor motion", () => {
+    const doc = "- [ ] Example\n  - [ ] ";
+    const view = createView(doc, doc.length);
+    view.focus();
+
+    const line2 = view.state.doc.line(2);
+    const movedLeft = view.moveByChar(view.state.selection.main, false);
+    expect(movedLeft.head).toBe(line2.from);
+    const movedRight = view.moveByChar(movedLeft, true);
+    expect(movedRight.head).toBe(line2.to);
+
+    // Backspace removes the nested task marker cleanly (never leaving `  - [ `),
+    // then removes the remaining indentation.
+    expect(press(view, "Backspace")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n  ");
+    expect(press(view, "Backspace")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n");
+
+    // Top-level task prefix deletes in a single Backspace step.
+    view.dispatch({
+      selection: EditorSelection.cursor("- [ ] ".length, 1),
+    });
+    expect(press(view, "Backspace")).toBe(true);
+    expect(view.state.doc.toString()).toBe("Example\n");
+    expect(view.state.selection.main.head).toBe(0);
+  });
+
+  it("keeps Home and Shift+Home on the content side of hidden task and list prefixes", () => {
+    const doc = "- [ ] Example\n  - [ ] Nested\n  - [ ] \n- Bullet";
+    const view = createView(doc, doc.indexOf("Example") + 4);
+    view.focus();
+
+    expect(press(view, "Home")).toBe(true);
+    expect(view.state.selection.main.head).toBe(doc.indexOf("Example"));
+    expect(view.state.selection.main.assoc).toBe(1);
+    view.dispatch(view.state.replaceSelection("y"), { userEvent: "input.type" });
+    expect(view.state.doc.line(1).text).toBe("- [ ] yExample");
+
+    const nestedLine = view.state.doc.line(2);
+    view.dispatch({
+      selection: EditorSelection.cursor(nestedLine.to),
+    });
+    expect(press(view, "Home", { shiftKey: true })).toBe(true);
+    expect(view.state.selection.main.from).toBe(
+      nestedLine.from + "  - [ ] ".length,
+    );
+    expect(view.state.selection.main.to).toBe(nestedLine.to);
+
+    const emptyTaskLine = view.state.doc.line(3);
+    view.dispatch({
+      selection: EditorSelection.cursor(emptyTaskLine.to),
+    });
+    expect(press(view, "Home")).toBe(true);
+    expect(view.state.selection.main.head).toBe(emptyTaskLine.to);
+    expect(view.state.selection.main.assoc).toBe(1);
+
+    const bulletLine = view.state.doc.line(4);
+    view.dispatch({
+      selection: EditorSelection.cursor(bulletLine.to),
+    });
+    expect(press(view, "Home")).toBe(true);
+    expect(view.state.selection.main.head).toBe(bulletLine.from + "- ".length);
+    expect(view.state.selection.main.assoc).toBe(1);
+  });
+
+  it("keeps multi-cursor Home and Tab consistent across task items", () => {
+    const doc = "- [ ] First\n- [ ] Second";
+    const view = createView(
+      doc,
+      EditorSelection.create([
+        EditorSelection.cursor(doc.indexOf("First") + 5),
+        EditorSelection.cursor(doc.length),
+      ]),
+    );
+    view.focus();
+
+    expect(press(view, "Home")).toBe(true);
+    expect(view.state.selection.ranges.map((range) => range.head)).toEqual([
+      "- [ ] ".length,
+      "- [ ] First\n- [ ] ".length,
+    ]);
+
+    expect(press(view, "Tab")).toBe(true);
+    expect(view.state.doc.toString()).toBe("  - [ ] First\n  - [ ] Second");
+    expect(view.state.selection.ranges.map((range) => range.assoc)).toEqual([
+      1,
+      1,
+    ]);
+  });
+
+  it("redirects DOM text input before a hidden task prefix to the content start", () => {
+    const doc = "- [ ] Example\n  - [ ] ";
+    const view = createView(doc, doc.length);
+    view.focus();
+
+    const line2 = view.state.doc.line(2);
+    const handlers = view.state.facet(EditorView.inputHandler);
+    const handled = handlers.some((handler) =>
+      handler(view, line2.from, line2.from, "s", () =>
+        view.state.update({
+          changes: { from: line2.from, to: line2.from, insert: "s" },
+        }))
+    );
+
+    expect(handled).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] Example\n  - [ ] s");
+    expect(view.state.selection.main.head).toBe(view.state.doc.length);
+    expect(view.state.selection.main.assoc).toBe(1);
+  });
+
+  it("snaps pointer clicks at the start of a hidden task line after the checkbox", () => {
+    const doc = "- [ ] Example\n  - [ ] ";
+    const view = createView(doc, 0);
+    view.focus();
+
+    const line2 = view.state.doc.line(2);
+    view.dispatch({
+      selection: EditorSelection.cursor(line2.from),
+      userEvent: "select.pointer",
+    });
+
+    expect(view.state.selection.main.head).toBe(line2.to);
+    expect(view.state.selection.main.assoc).toBe(1);
+
+    // Range selections (such as triple-click replacement) still replace the full line.
+    view.dispatch({
+      selection: EditorSelection.range(line2.from, line2.to),
+      userEvent: "select.pointer",
+    });
+    expect(view.state.selection.main.from).toBe(line2.from);
+    expect(view.state.selection.main.to).toBe(line2.to);
+  });
+
   it("keeps Shift+Enter inside quote and callout source", () => {
     const doc = "> [!NOTE]\n> Quote";
     const view = createView(doc, doc.length);
