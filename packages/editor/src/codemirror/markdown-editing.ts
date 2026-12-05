@@ -41,11 +41,16 @@ function dispatchChanges(view: EditorView, changes: readonly ChangeSpec[]) {
   if (changes.length === 0) return false;
   const changeSet = view.state.changes(changes);
   const selection = EditorSelection.create(
-    view.state.selection.ranges.map((range) =>
-      EditorSelection.range(
-        changeSet.mapPos(range.anchor, 1),
-        changeSet.mapPos(range.head, 1),
-      )),
+    view.state.selection.ranges.map((range) => {
+      const anchor = changeSet.mapPos(range.anchor, 1);
+      const head = changeSet.mapPos(range.head, 1);
+      // Keep collapsed carets associated with the content side (assoc = 1) so
+      // browsers keep the native caret after leading inline widgets such as
+      // task checkboxes when indenting or outdenting a line.
+      return range.empty
+        ? EditorSelection.cursor(head, 1)
+        : EditorSelection.range(anchor, head);
+    }),
     view.state.selection.mainIndex,
   );
   view.dispatch({ changes: changeSet, selection, userEvent: "input" });

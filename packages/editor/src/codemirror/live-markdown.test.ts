@@ -1,4 +1,4 @@
-import { history, redo, undo } from "@codemirror/commands";
+import { defaultKeymap, history, redo, undo } from "@codemirror/commands";
 import { forceParsing, syntaxTree } from "@codemirror/language";
 import {
   Compartment,
@@ -7,7 +7,7 @@ import {
   type Extension,
   type SelectionRange,
 } from "@codemirror/state";
-import { drawSelection, EditorView } from "@codemirror/view";
+import { drawSelection, EditorView, keymap, runScopeHandlers } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { liveMarkdown, markraLanguage } from "./index.ts";
 
@@ -1068,17 +1068,89 @@ describe("liveMarkdown", () => {
     expect(view.state.doc.toString()).toBe("- [x]\n- [x]");
   });
 
+  it("replaces a hidden task prefix and marker as one deterministic atomic widget", () => {
+    const doc = "- [ ] Example\n  - [ ] \n\nTail";
+    const preview = new Compartment();
+    const view = createView({
+      doc,
+      anchor: doc.length,
+      extensions: [preview.of(liveMarkdown())],
+    });
+
+    const inspectTaskLines = (target: EditorView) => {
+      const taskLines = Array.from(
+        target.dom.querySelectorAll<HTMLElement>(
+          '.cm-markra-list-item[data-list-kind="task"]',
+        ),
+      );
+      expect(taskLines).toHaveLength(2);
+      for (const line of taskLines) {
+        const taskWidget = line.querySelector(".cm-markra-task-widget");
+        expect(taskWidget).not.toBeNull();
+        // No separate hidden NullWidget <span> should sit before the checkbox widget.
+        const children = [...line.children];
+        const widgetIndex = taskWidget ? children.indexOf(taskWidget) : -1;
+        expect(
+          children
+            .slice(0, widgetIndex)
+            .some((element) => !element.classList.contains("cm-widgetBuffer")),
+        ).toBe(false);
+      }
+
+      const line1 = target.state.doc.line(1);
+      const line2 = target.state.doc.line(2);
+      expect(
+        target.moveByChar(EditorSelection.cursor(line2.to), false).head,
+      ).toBe(line2.from);
+      expect(
+        target.moveByChar(
+          EditorSelection.cursor(line1.from + "- [ ] ".length),
+          false,
+        ).head,
+      ).toBe(line1.from);
+    };
+
+    inspectTaskLines(view);
+
+    // Focus/blur, Preview -> Source -> Preview, and editor recreation must match.
+    view.contentDOM.blur();
+    inspectTaskLines(view);
+    view.focus();
+    inspectTaskLines(view);
+
+    preview.reconfigure([]);
+    view.dispatch({ effects: preview.reconfigure([]) });
+    expect(view.dom.querySelector(".cm-markra-task-checkbox")).toBeNull();
+    view.dispatch({ effects: preview.reconfigure(liveMarkdown()) });
+    inspectTaskLines(view);
+
+    const recreated = createView({ doc, anchor: doc.length });
+    inspectTaskLines(recreated);
+  });
+
   it("allows task checkbox rendering to be disabled", () => {
     const doc = "- [ ] Keep the marker visible\n\nEdit";
     const view = createView({
       doc,
-      extensions: [liveMarkdown({ taskCheckboxes: false })],
+      anchor: doc.indexOf("visible"),
+      extensions: [
+        keymap.of(defaultKeymap),
+        liveMarkdown({ taskCheckboxes: false }),
+      ],
     });
 
     expect(
       view.dom.querySelector(".cm-markra-task-checkbox"),
     ).toBeNull();
     expect(renderedLines(view)[0]).toBe("- [ ] Keep the marker visible");
+    expect(
+      runScopeHandlers(
+        view,
+        new KeyboardEvent("keydown", { bubbles: true, key: "Home" }),
+        "editor",
+      ),
+    ).toBe(true);
+    expect(view.state.selection.main.head).toBe(0);
 
     const emptyView = createView({
       doc: "- [x]",
