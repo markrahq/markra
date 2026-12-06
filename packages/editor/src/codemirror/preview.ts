@@ -1,9 +1,19 @@
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState, Extension, Range, Text } from "@codemirror/state";
+import {
+  EditorSelection,
+  EditorState,
+  Prec,
+  type Extension,
+  type Line,
+  type Range,
+  type Text,
+  type Transaction,
+} from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
   EditorView,
+  keymap,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
@@ -16,6 +26,7 @@ import {
   type RevealPolicy,
   type RevealScope,
 } from "./policy.ts";
+import { codeMirrorVimNormalModeActive } from "./vim.ts";
 import {
   getMarkraRenderers,
   markraListDepth,
@@ -370,6 +381,79 @@ function pushHiddenRange(
   }
 }
 
+interface PreviewDecorations {
+  atomicRanges: DecorationSet;
+  decorations: DecorationSet;
+  hiddenListPrefixes: DecorationSet;
+  hiddenTaskPrefixes: DecorationSet;
+}
+
+function hiddenPrefixEndAtLine(
+  prefixes: DecorationSet,
+  lineFrom: number,
+): number | null {
+  let prefixEnd: number | null = null;
+  prefixes.between(lineFrom, lineFrom + 1, (from, to) => {
+    if (from === lineFrom && to > lineFrom) {
+      prefixEnd = to;
+      return false;
+    }
+    return undefined;
+  });
+  return prefixEnd;
+}
+
+function hiddenTaskPrefixEndForLine(
+  state: EditorState,
+  startState: EditorState,
+  line: Line,
+): number | null {
+  if (
+    isInsidePreformattedBlock(state, line.from) ||
+    listLineAttributes(line.text)?.kind !== "task"
+  ) {
+    return null;
+  }
+
+  const leadingWhitespace = /^[\t ]*/u.exec(line.text)?.[0].length ?? 0;
+  let listItem: MarkraSyntaxNode | null = syntaxTree(state).resolveInner(
+    line.from + leadingWhitespace,
+    1,
+  ) as MarkraSyntaxNode;
+  while (listItem && listItem.name !== "ListItem") {
+    listItem = listItem.parent;
+  }
+  if (!listItem || listItem.from < line.from || listItem.from > line.to) {
+    return null;
+  }
+
+  // If the user had already revealed the list marker source on this line,
+  // respect pointer placement at line.from instead of snapping past it.
+  const listMark = listItem.getChild("ListMark");
+  if (listMark) {
+    const hadSourceCursor = startState.selection.ranges.some(
+      (range) =>
+        range.empty &&
+        range.head >= listMark.from &&
+        range.head <= listMark.to,
+    );
+    if (hadSourceCursor) return null;
+  }
+
+  const emptyTask = emptyTaskMarkerRange(line.text);
+  let taskTo: number | null = emptyTask ? line.from + emptyTask.to : null;
+  if (taskTo === null) {
+    const taskMarker = listItem.getChild("Task")?.getChild("TaskMarker");
+    if (taskMarker && taskMarker.from >= line.from && taskMarker.to <= line.to) {
+      taskTo = taskMarker.to;
+    }
+  }
+  if (taskTo === null) return null;
+
+  const trailingSpace = state.doc.sliceString(taskTo, taskTo + 1) === " ";
+  return trailingSpace ? taskTo + 1 : taskTo;
+}
+
 function buildDecorations(
   view: EditorView,
   reveal: RevealPolicy,
@@ -377,14 +461,18 @@ function buildDecorations(
   taskCheckboxes: boolean,
   resolveLinkTarget: LivePreviewConfig["resolveLinkTarget"],
   typedBoundary: number | null,
-) {
+): PreviewDecorations {
   const { state } = view;
   const ranges: Range<Decoration>[] = [];
+  const atomicRanges: Range<Decoration>[] = [];
+  const hiddenListPrefixes: Range<Decoration>[] = [];
+  const hiddenTaskPrefixes: Range<Decoration>[] = [];
   const referenceTargets = readMarkdownLinkReferences(state);
   const decoratedHeadingLines = new Set<number>();
   const decoratedBlockLines = new Set<string>();
   const decoratedEmptyLines = new Set<number>();
   const decoratedListLines = new Set<number>();
+  const unifiedTaskLines = new Set<number>();
   const orderedListMarkers = new Map<number, string>();
   const decoratedNodes = new Set<string>();
   const rendererClaimedNodes = new Set<string>();
@@ -612,14 +700,22 @@ function buildDecorations(
       if (emptyTask) {
         if (taskCheckboxes) {
           const taskFrom = line.from + emptyTask.from;
+          const taskTo = line.from + emptyTask.to;
+          // Merge hidden list indentation/marker and `[ ] ` into one replace
+          // decoration so no intermediate caret boundary exists before `[ ]`.
           const taskDecoration = createTaskDecoration(
             state,
             taskFrom,
-            line.from + emptyTask.to,
+            taskTo,
+            sourceVisible ? taskFrom : line.from,
           );
-          if (taskDecoration) ranges.push(taskDecoration);
-          if (!sourceVisible) {
-            pushHiddenRange(ranges, state.doc, line.from, taskFrom);
+          if (taskDecoration) {
+            ranges.push(taskDecoration);
+            atomicRanges.push(taskDecoration);
+            if (!sourceVisible) {
+              hiddenListPrefixes.push(taskDecoration);
+              hiddenTaskPrefixes.push(taskDecoration);
+            }
           }
         }
 
@@ -628,15 +724,49 @@ function buildDecorations(
         // checkbox replacement.
         return false;
       }
+
+      if (
+        taskCheckboxes &&
+        !sourceVisible &&
+        listAttributes?.kind === "task"
+      ) {
+        const taskMarker = node.node.getChild("Task")?.getChild("TaskMarker");
+        if (
+          taskMarker &&
+          taskMarker.from >= line.from &&
+          taskMarker.to <= line.to
+        ) {
+          const taskDecoration = createTaskDecoration(
+            state,
+            taskMarker.from,
+            taskMarker.to,
+            line.from,
+          );
+          if (taskDecoration) {
+            ranges.push(taskDecoration);
+            atomicRanges.push(taskDecoration);
+            hiddenListPrefixes.push(taskDecoration);
+            hiddenTaskPrefixes.push(taskDecoration);
+            unifiedTaskLines.add(line.from);
+          }
+        }
+      }
     }
 
-    if (taskCheckboxes && node.name === "TaskMarker") {
+    if (
+      taskCheckboxes &&
+      node.name === "TaskMarker" &&
+      !unifiedTaskLines.has(state.doc.lineAt(node.from).from)
+    ) {
       const taskDecoration = createTaskDecoration(
         state,
         node.from,
         node.to,
       );
-      if (taskDecoration) ranges.push(taskDecoration);
+      if (taskDecoration) {
+        ranges.push(taskDecoration);
+        atomicRanges.push(taskDecoration);
+      }
     }
 
     const headingClass = HEADING_CLASSES[node.name];
@@ -872,10 +1002,21 @@ function buildDecorations(
       }
       // Nested list indentation belongs to Markdown source. Hide it together
       // with the marker so preview layout is driven only by semantic depth.
+      if (
+        node.name === "ListMark" &&
+        unifiedTaskLines.has(state.doc.lineAt(node.from).from)
+      ) {
+        return;
+      }
       const hideFrom = node.name === "ListMark"
         ? state.doc.lineAt(node.from).from
         : node.from;
       pushHiddenRange(ranges, state.doc, hideFrom, hideTo);
+      if (node.name === "ListMark" && hideFrom < hideTo) {
+        const listPrefix = Decoration.replace({}).range(hideFrom, hideTo);
+        atomicRanges.push(listPrefix);
+        hiddenListPrefixes.push(listPrefix);
+      }
     }
   };
 
@@ -913,7 +1054,12 @@ function buildDecorations(
     });
   }
 
-  return Decoration.set(ranges, true);
+  return {
+    atomicRanges: Decoration.set(atomicRanges, true),
+    decorations: Decoration.set(ranges, true),
+    hiddenListPrefixes: Decoration.set(hiddenListPrefixes, true),
+    hiddenTaskPrefixes: Decoration.set(hiddenTaskPrefixes, true),
+  };
 }
 
 function previewPlugin(config: LivePreviewConfig): Extension {
@@ -957,15 +1103,18 @@ function previewPlugin(config: LivePreviewConfig): Extension {
       cursorInTopLevelParagraph(update.state, after.head);
   }
 
-  return ViewPlugin.fromClass(
+  const plugin = ViewPlugin.fromClass(
     class {
+      atomicRanges: DecorationSet;
       decorations: DecorationSet;
+      hiddenListPrefixes: DecorationSet;
+      hiddenTaskPrefixes: DecorationSet;
       composing: boolean;
       typedBoundary: number | null;
 
       constructor(view: EditorView) {
         this.typedBoundary = null;
-        this.decorations = buildDecorations(
+        const built = buildDecorations(
           view,
           reveal,
           hideHeadingMarkersOnFocus,
@@ -973,6 +1122,10 @@ function previewPlugin(config: LivePreviewConfig): Extension {
           resolveLinkTarget,
           this.typedBoundary,
         );
+        this.atomicRanges = built.atomicRanges;
+        this.decorations = built.decorations;
+        this.hiddenListPrefixes = built.hiddenListPrefixes;
+        this.hiddenTaskPrefixes = built.hiddenTaskPrefixes;
         this.composing = view.composing;
       }
 
@@ -1001,7 +1154,10 @@ function previewPlugin(config: LivePreviewConfig): Extension {
         if (this.composing) {
           // Mapping preserves the current DOM while the platform owns the
           // composition range. A full rebuild at this point can cancel IME.
+          this.atomicRanges = this.atomicRanges.map(update.changes);
           this.decorations = this.decorations.map(update.changes);
+          this.hiddenListPrefixes = this.hiddenListPrefixes.map(update.changes);
+          this.hiddenTaskPrefixes = this.hiddenTaskPrefixes.map(update.changes);
           return;
         }
 
@@ -1012,7 +1168,10 @@ function previewPlugin(config: LivePreviewConfig): Extension {
           // Plain letters and numbers cannot create Markdown structure in a
           // top-level paragraph. Mapping retains every unchanged preview DOM
           // instead of walking the full visible syntax tree per keystroke.
+          this.atomicRanges = this.atomicRanges.map(update.changes);
           this.decorations = this.decorations.map(update.changes);
+          this.hiddenListPrefixes = this.hiddenListPrefixes.map(update.changes);
+          this.hiddenTaskPrefixes = this.hiddenTaskPrefixes.map(update.changes);
           return;
         }
 
@@ -1034,7 +1193,7 @@ function previewPlugin(config: LivePreviewConfig): Extension {
           reconfigured ||
           treeChanged
         ) {
-          this.decorations = buildDecorations(
+          const built = buildDecorations(
             update.view,
             reveal,
             hideHeadingMarkersOnFocus,
@@ -1042,11 +1201,15 @@ function previewPlugin(config: LivePreviewConfig): Extension {
             resolveLinkTarget,
             this.typedBoundary,
           );
+          this.atomicRanges = built.atomicRanges;
+          this.decorations = built.decorations;
+          this.hiddenListPrefixes = built.hiddenListPrefixes;
+          this.hiddenTaskPrefixes = built.hiddenTaskPrefixes;
         }
       }
     },
     {
-      decorations: (plugin) => plugin.decorations,
+      decorations: (instance) => instance.decorations,
       eventHandlers: {
         compositionstart(_event, view) {
           syncCompositionUi(view, true);
@@ -1063,6 +1226,158 @@ function previewPlugin(config: LivePreviewConfig): Extension {
       },
     },
   );
+
+  function moveToHiddenListStart(respectWrap: boolean, extend: boolean) {
+    return (view: EditorView) => {
+      if (codeMirrorVimNormalModeActive(view)) return false;
+      const prefixes = view.plugin(plugin)?.hiddenListPrefixes;
+      if (!prefixes) return false;
+
+      let matched = false;
+      const ranges = view.state.selection.ranges.map((range) => {
+        const line = view.state.doc.lineAt(range.head);
+        const prefixEnd = hiddenPrefixEndAtLine(prefixes, line.from);
+        if (prefixEnd === null) {
+          if (extend) {
+            const target = respectWrap
+              ? view.moveToLineBoundary(range, false).head
+              : view.lineBlockAt(range.head).from;
+            return EditorSelection.range(range.anchor, target);
+          }
+          return respectWrap
+            ? view.moveToLineBoundary(range, false)
+            : EditorSelection.cursor(view.lineBlockAt(range.head).from, 1);
+        }
+
+        if (extend) {
+          if (range.head <= prefixEnd) return range;
+          matched = true;
+          const wrappedHead = respectWrap
+            ? view.moveToLineBoundary(range, false).head
+            : line.from;
+          const targetHead = wrappedHead > prefixEnd ? wrappedHead : prefixEnd;
+          return EditorSelection.range(range.anchor, targetHead);
+        }
+
+        matched = true;
+        if (respectWrap) {
+          const moved = view.moveToLineBoundary(range, false);
+          if (moved.head > prefixEnd) return moved;
+        }
+        return EditorSelection.cursor(prefixEnd, 1);
+      });
+
+      if (!matched) return false;
+
+      view.dispatch({
+        selection: EditorSelection.create(ranges, view.state.selection.mainIndex),
+        scrollIntoView: true,
+        userEvent: "select",
+      });
+      return true;
+    };
+  }
+
+  function redirectInputBeforeHiddenTask(
+    view: EditorView,
+    from: number,
+    to: number,
+    text: string,
+  ) {
+    if (
+      from !== to ||
+      text.length === 0 ||
+      view.state.facet(EditorState.readOnly) ||
+      codeMirrorVimNormalModeActive(view)
+    ) {
+      return false;
+    }
+
+    const prefixes = view.plugin(plugin)?.hiddenTaskPrefixes;
+    if (!prefixes) return false;
+
+    const line = view.state.doc.lineAt(from);
+    const taskEnd = hiddenPrefixEndAtLine(prefixes, line.from);
+    if (taskEnd === null || from >= taskEnd) return false;
+
+    // WebKit can occasionally place the native caret before a leading task
+    // checkbox on an empty line; route collapsed typing to the content start
+    // instead of inserting before or inside the hidden task syntax.
+    view.dispatch({
+      changes: { from: taskEnd, to: taskEnd, insert: text },
+      selection: EditorSelection.create([
+        EditorSelection.cursor(taskEnd + text.length, 1),
+      ]),
+      scrollIntoView: true,
+      userEvent: "input.type",
+    });
+    return true;
+  }
+
+  function snapPointerClickAtHiddenTaskStart(transaction: Transaction) {
+    if (
+      !taskCheckboxes ||
+      transaction.docChanged ||
+      !transaction.selection ||
+      !transaction.isUserEvent("select.pointer")
+    ) {
+      return transaction;
+    }
+
+    let snapped = false;
+    const ranges = transaction.newSelection.ranges.map((range) => {
+      if (!range.empty) return range;
+      const line = transaction.state.doc.lineAt(range.head);
+      if (range.head !== line.from) return range;
+      const taskEnd = hiddenTaskPrefixEndForLine(
+        transaction.state,
+        transaction.startState,
+        line,
+      );
+      if (taskEnd === null || taskEnd <= line.from) return range;
+      snapped = true;
+      return EditorSelection.cursor(taskEnd, 1);
+    });
+
+    if (!snapped) return transaction;
+
+    return [
+      transaction,
+      {
+        selection: EditorSelection.create(
+          ranges,
+          transaction.newSelection.mainIndex,
+        ),
+        sequential: true,
+      },
+    ];
+  }
+
+  return [
+    plugin,
+    EditorView.atomicRanges.of(
+      (view) => view.plugin(plugin)?.atomicRanges ?? Decoration.none,
+    ),
+    EditorView.inputHandler.of(redirectInputBeforeHiddenTask),
+    EditorState.transactionFilter.of(snapPointerClickAtHiddenTaskStart),
+    Prec.high(keymap.of([
+      {
+        key: "Home",
+        run: moveToHiddenListStart(true, false),
+        shift: moveToHiddenListStart(true, true),
+      },
+      {
+        mac: "Cmd-ArrowLeft",
+        run: moveToHiddenListStart(false, false),
+        shift: moveToHiddenListStart(false, true),
+      },
+      {
+        mac: "Ctrl-a",
+        run: moveToHiddenListStart(false, false),
+        shift: moveToHiddenListStart(false, true),
+      },
+    ])),
+  ];
 }
 
 export function livePreview(config: LivePreviewConfig = {}): Extension {
