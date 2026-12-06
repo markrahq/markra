@@ -132,7 +132,7 @@ describe("Markra AI workspace", () => {
     });
   });
 
-  it("toggles the Markra AI panel from the keyboard shortcut", async () => {
+  it("toggles the Markra AI panel from the keyboard shortcut and focuses the composer on open", async () => {
     renderApp();
 
     await expectVisualMarkdownText("Welcome to Markra");
@@ -140,14 +140,16 @@ describe("Markra AI workspace", () => {
     fireEvent.keyDown(window, { key: "j", altKey: true, metaKey: true });
 
     expect(screen.getByRole("button", { name: "Toggle Markra AI" })).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByRole("complementary", { name: "Markra AI" })).toBeInTheDocument();
+    const agentPanel = await screen.findByRole("complementary", { name: "Markra AI" });
+    const composer = within(agentPanel).getByRole("textbox", { name: "Markra AI message" });
+    await waitFor(() => expect(document.activeElement).toBe(composer));
 
     fireEvent.keyDown(window, { key: "j", altKey: true, metaKey: true });
 
     expect(screen.getByRole("button", { name: "Toggle Markra AI" })).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("opens the inline AI command from the keyboard shortcut at the current block", async () => {
+  it("opens and focuses the inline AI command from the keyboard shortcut at the current block", async () => {
     renderApp();
 
     await expectVisualMarkdownText("Welcome to Markra");
@@ -155,7 +157,54 @@ describe("Markra AI workspace", () => {
 
     fireEvent.keyDown(window, { key: "j", metaKey: true, shiftKey: true });
 
-    expect(await screen.findByRole("textbox", { name: "AI command" })).toBeInTheDocument();
+    const commandInput = await screen.findByRole("textbox", { name: "AI command" });
+    await waitFor(() => expect(document.activeElement).toBe(commandInput));
+  });
+
+  it("does not steal focus on selection auto-open, focuses the inline command on shortcut, and closes on the next press", async () => {
+    const { container } = renderApp();
+
+    await expectVisualMarkdownText("Welcome to Markra");
+    await settleEditorUpdates();
+
+    const view = await visibleEditorView();
+    const from = findTextPosition(view, "Welcome");
+    act(() => {
+      view.focus();
+      view.dispatch({
+        selection: EditorSelection.range(from, from + "Welcome".length)
+      });
+    });
+
+    const commandInput = await screen.findByRole("textbox", { name: "AI command" });
+    expect(document.activeElement).not.toBe(commandInput);
+
+    fireEvent.keyDown(window, { key: "j", metaKey: true, shiftKey: true });
+
+    await waitFor(() => expect(document.activeElement).toBe(commandInput));
+    await waitFor(() => {
+      expect(container.querySelector(".cm-editor .markra-ai-selection-hold")).toHaveTextContent("Welcome");
+    });
+
+    fireEvent.keyDown(window, { key: "j", metaKey: true, shiftKey: true });
+
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "AI command" })).not.toBeInTheDocument());
+  });
+
+  it("does not steal focus when restoring an open Markra AI panel session on startup", async () => {
+    mockedGetStoredAiAgentSession.mockResolvedValue(
+      storedAgentSession({
+        panelOpen: true
+      })
+    );
+
+    renderApp();
+
+    await expectVisualMarkdownText("Welcome to Markra");
+    const agentPanel = await screen.findByRole("complementary", { name: "Markra AI" });
+    const composer = within(agentPanel).getByRole("textbox", { name: "Markra AI message" });
+
+    expect(document.activeElement).not.toBe(composer);
   });
 
   it("moves structurally complex inline prompts into the Markra AI panel", async () => {
@@ -272,9 +321,11 @@ describe("Markra AI workspace", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Use Markra AI" }));
 
     const agentPanel = await screen.findByRole("complementary", { name: "Markra AI" });
-    expect(within(agentPanel).getByRole("textbox", { name: "Markra AI message" })).toHaveValue(
+    const composer = within(agentPanel).getByRole("textbox", { name: "Markra AI message" });
+    expect(composer).toHaveValue(
       "Compare these options\n- speed\n- reliability"
     );
+    await waitFor(() => expect(document.activeElement).toBe(composer));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "AI command" })).not.toBeInTheDocument());
   });
 

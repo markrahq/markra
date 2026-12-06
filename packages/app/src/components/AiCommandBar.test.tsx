@@ -748,4 +748,144 @@ describe("AiCommandBar", () => {
     expect(screen.getByRole("button", { name: "Deep thinking" })).toHaveAttribute("aria-pressed", "true");
     expect(onSubmit).toHaveBeenCalledWith(undefined, "custom", { thinkingEnabled: true });
   });
+
+  it("does not steal focus when opened without an explicit focus request", () => {
+    const { rerender } = render(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiCommandBar
+          language="en"
+          open={false}
+          prompt=""
+          submitting={false}
+          onClose={vi.fn()}
+          onPromptChange={vi.fn()}
+          onSubmit={vi.fn()}
+        />
+      </>
+    );
+
+    const anchor = screen.getByRole("textbox", { name: "Editor focus anchor" });
+    anchor.focus();
+
+    rerender(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiCommandBar
+          language="en"
+          open
+          prompt=""
+          submitting={false}
+          onClose={vi.fn()}
+          onPromptChange={vi.fn()}
+          onSubmit={vi.fn()}
+        />
+      </>
+    );
+
+    expect(screen.getByRole("textbox", { name: "AI command" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(anchor);
+  });
+
+  it("focuses the compact prompt input only on explicit focus requests", async () => {
+    const onSelectionContextFocus = vi.fn();
+    const { rerender } = render(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiCommandBar
+          focusRequestId={0}
+          language="en"
+          open={false}
+          prompt=""
+          submitting={false}
+          onClose={vi.fn()}
+          onPromptChange={vi.fn()}
+          onSelectionContextFocus={onSelectionContextFocus}
+          onSubmit={vi.fn()}
+        />
+      </>
+    );
+
+    const anchor = screen.getByRole("textbox", { name: "Editor focus anchor" });
+    anchor.focus();
+
+    rerender(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiCommandBar
+          focusRequestId={1}
+          language="en"
+          open
+          prompt=""
+          submitting={false}
+          onClose={vi.fn()}
+          onPromptChange={vi.fn()}
+          onSelectionContextFocus={onSelectionContextFocus}
+          onSubmit={vi.fn()}
+        />
+      </>
+    );
+
+    const input = await screen.findByRole("textbox", { name: "AI command" });
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(input.closest(".ai-command-box")).toHaveAttribute("data-state", "compact");
+    expect(onSelectionContextFocus).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiCommandBar
+          focusRequestId={1}
+          language="en"
+          open={false}
+          prompt=""
+          submitting={false}
+          onClose={vi.fn()}
+          onPromptChange={vi.fn()}
+          onSelectionContextFocus={onSelectionContextFocus}
+          onSubmit={vi.fn()}
+        />
+      </>
+    );
+
+    anchor.focus();
+
+    rerender(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiCommandBar
+          focusRequestId={1}
+          language="en"
+          open
+          prompt=""
+          submitting={false}
+          onClose={vi.fn()}
+          onPromptChange={vi.fn()}
+          onSelectionContextFocus={onSelectionContextFocus}
+          onSubmit={vi.fn()}
+        />
+      </>
+    );
+
+    expect(document.activeElement).toBe(anchor);
+
+    rerender(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiCommandBar
+          focusRequestId={2}
+          language="en"
+          open
+          prompt=""
+          submitting={false}
+          onClose={vi.fn()}
+          onPromptChange={vi.fn()}
+          onSelectionContextFocus={onSelectionContextFocus}
+          onSubmit={vi.fn()}
+        />
+      </>
+    );
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "AI command" })));
+  });
 });

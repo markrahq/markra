@@ -109,6 +109,7 @@ type AiCommandBarProps = {
   editorLeftInset?: string;
   editorRightInset?: string;
   externalActionPending?: boolean;
+  focusRequestId?: number;
   language?: AppLanguage;
   open: boolean;
   prompt: string;
@@ -134,6 +135,7 @@ export function AiCommandBar({
   editorLeftInset = "0px",
   editorRightInset = "0px",
   externalActionPending = false,
+  focusRequestId = 0,
   language = "en",
   open,
   prompt,
@@ -158,6 +160,7 @@ export function AiCommandBar({
   const commandRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const commandStateRef = useRef<AiCommandState>("compact");
+  const lastHandledFocusRequestIdRef = useRef(0);
   const renderedRef = useRef(open);
   const [commandState, setCommandState] = useState<AiCommandState>("compact");
   const [closingFromExpanded, setClosingFromExpanded] = useState(false);
@@ -170,6 +173,7 @@ export function AiCommandBar({
   const previousSubmittingRef = useRef(submitting);
   const { handleCompositionEnd, handleCompositionStart, isComposingEnter } = useImeInputGuard();
   const busy = submitting || externalActionPending;
+  const quickActionSubmitting = busy && activeQuickActionIntent !== null;
   const label = (key: I18nKey) => t(language, key);
   const translationTargetLanguage = aiTranslationLanguageName(language);
   const canSubmit = prompt.trim().length > 0 && !busy;
@@ -241,6 +245,21 @@ export function AiCommandBar({
       exitTimerRef.current = null;
     }, exitDurationMs);
   }, [clearCollapseTimer, clearExitTimer, open, setCommandStateValue]);
+
+  useEffect(() => {
+    if (!open) {
+      // Discard focus requests while closed so a later automatic selection open never steals focus.
+      lastHandledFocusRequestIdRef.current = focusRequestId;
+      return;
+    }
+    if (!rendered) return;
+    if (!focusRequestId || focusRequestId === lastHandledFocusRequestIdRef.current) return;
+
+    lastHandledFocusRequestIdRef.current = focusRequestId;
+    if (quickActionSubmitting) return;
+
+    inputRef.current?.focus({ preventScroll: true });
+  }, [focusRequestId, open, quickActionSubmitting, rendered]);
 
   useEffect(() => {
     if (previousSubmittingRef.current && !busy) setActiveQuickActionIntent(null);
@@ -471,7 +490,6 @@ export function AiCommandBar({
     submitPromptOverride(quickPrompt, action.intent);
   };
 
-  const quickActionSubmitting = busy && activeQuickActionIntent !== null;
   const activeExpandedSurface = showingExpandedSurface || (busy && !quickActionSubmitting);
   const unifiedExpandedSurface = quickActionSubmitting ? false : activeExpandedSurface || Boolean(aiResult);
   const showQuickActions = showingExpandedSurface && !aiResult && quickActionsVisible && !busy;

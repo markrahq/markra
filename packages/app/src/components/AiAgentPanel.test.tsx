@@ -1347,4 +1347,74 @@ describe("AiAgentPanel", () => {
     expect(screen.getByText("I inspected the section.")).toBeInTheDocument();
     expect(screen.getByText("Locate section")).toBeInTheDocument();
   });
+
+  it("does not steal focus when opened without an explicit focus request", () => {
+    render(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiAgentPanel
+          language="en"
+          open
+          onClose={() => {}}
+        />
+      </>
+    );
+
+    const anchor = screen.getByRole("textbox", { name: "Editor focus anchor" });
+    anchor.focus();
+
+    expect(screen.getByRole("textbox", { name: "Markra AI message" })).toBeInTheDocument();
+    expect(document.activeElement).toBe(anchor);
+  });
+
+  it("focuses the composer input on explicit focus requests when available", async () => {
+    const onComposerFocus = vi.fn();
+    const { rerender } = render(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiAgentPanel
+          focusRequestId={1}
+          language="en"
+          open
+          onClose={() => {}}
+          onComposerFocus={onComposerFocus}
+        />
+      </>
+    );
+
+    const composer = screen.getByRole("textbox", { name: "Markra AI message" });
+    await waitFor(() => expect(document.activeElement).toBe(composer));
+    expect(onComposerFocus).toHaveBeenCalledTimes(1);
+
+    const anchor = screen.getByRole("textbox", { name: "Editor focus anchor" });
+    anchor.focus();
+
+    rerender(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiAgentPanel
+          focusRequestId={1}
+          language="en"
+          open
+          onClose={() => {}}
+          onComposerFocus={onComposerFocus}
+        />
+      </>
+    );
+    expect(document.activeElement).toBe(anchor);
+
+    rerender(
+      <>
+        <input aria-label="Editor focus anchor" />
+        <AiAgentPanel
+          focusRequestId={2}
+          language="en"
+          open
+          onClose={() => {}}
+          onComposerFocus={onComposerFocus}
+        />
+      </>
+    );
+    await waitFor(() => expect(document.activeElement).toBe(composer));
+  });
 });
