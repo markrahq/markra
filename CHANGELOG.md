@@ -1,3 +1,11 @@
+## [2.14.13](https://github.com/markrahq/markra/compare/v2.14.12...v2.14.13) (2026-12-06)
+
+### Bug Fixes
+
+* **app:** focus AI inputs when opened by shortcut ([#815](https://github.com/markrahq/markra/issues/815)) ([fac2572](https://github.com/markrahq/markra/commit/fac257273a12ffc20400ceea93e206a8339ec105))
+* **app:** keep floating selection toolbar visible with AI quick input ([#813](https://github.com/markrahq/markra/issues/813)) ([b51db97](https://github.com/markrahq/markra/commit/b51db97bd9489189b2dc169e1c7ab5ae66ee0b44))
+* **editor:** keep caret after checkbox in nested empty task items ([#814](https://github.com/markrahq/markra/issues/814)) ([f979aac](https://github.com/markrahq/markra/commit/f979aac52d53ddddf8dc44ad5ae6db7352651f71))
+
 ## [2.14.12](https://github.com/markrahq/markra/compare/v2.14.11...v2.14.12) (2026-12-02)
 
 ### Bug Fixes
