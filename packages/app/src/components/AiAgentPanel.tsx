@@ -65,6 +65,7 @@ type AiAgentPanelProps = {
   draft?: string;
   draftAttachments?: DraftAiChatAttachment[];
   attachmentError?: string | null;
+  focusRequestId?: number;
   language?: AppLanguage;
   messages?: AiAgentPanelMessage[];
   modelName?: string | null;
@@ -128,6 +129,7 @@ export function AiAgentPanel({
   draft = "",
   draftAttachments = [],
   attachmentError = null,
+  focusRequestId = 0,
   language = "en",
   messages = [],
   modelName = null,
@@ -178,6 +180,7 @@ export function AiAgentPanel({
   const resizeCleanupRef = useRef<(() => unknown) | null>(null);
   const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastHandledFocusRequestIdRef = useRef(0);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const copyResetTimerRef = useRef<number | null>(null);
   const draftBeforeEditRef = useRef<string | null>(null);
@@ -265,6 +268,19 @@ export function AiAgentPanel({
     `${context?.sectionCount ?? 0} ${label("app.aiAgentContextSections")}`,
     `${context?.tableCount ?? 0} ${label("app.aiAgentContextTables")}`
   ].join(" · ");
+
+  useEffect(() => {
+    if (!open) {
+      lastHandledFocusRequestIdRef.current = focusRequestId;
+      return;
+    }
+    if (!focusRequestId || focusRequestId === lastHandledFocusRequestIdRef.current) return;
+
+    lastHandledFocusRequestIdRef.current = focusRequestId;
+    if (!agentAvailable) return;
+
+    composerInputRef.current?.focus({ preventScroll: true });
+  }, [agentAvailable, focusRequestId, open]);
 
   useEffect(() => {
     if (acpAgentEnabled) return;

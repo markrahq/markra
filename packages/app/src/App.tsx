@@ -1546,6 +1546,13 @@ function WorkspaceApp() {
     workspaceFiles: fileTreeFiles
   });
   const aiCommandVisible = aiCommand.open && (hasAiCommandContext || Boolean(aiResult) || aiContextMenuActionPending);
+  const [aiCommandFocusRequestId, setAiCommandFocusRequestId] = useState(0);
+  const [aiAgentFocusRequestId, setAiAgentFocusRequestId] = useState(0);
+  const aiAgentFocusSequenceRef = useRef(0);
+  const requestAiAgentFocus = useCallback(() => {
+    aiAgentFocusSequenceRef.current += 1;
+    setAiAgentFocusRequestId(aiAgentFocusSequenceRef.current);
+  }, []);
   const closeAiCommand = aiCommand.closeAiCommand;
   const restoreAiCommand = aiCommand.restoreAiCommand;
   const closeInlineAiCommandForAgentPanel = useCallback(() => {
@@ -1575,6 +1582,12 @@ function WorkspaceApp() {
     restoreAiAgentPanelSession(session);
   }, [restoreAiAgentPanelSession]);
   const visibleAiAgentOpen = viewModeChrome.aiPanel && aiFeatureEnabled && aiAgentOpen;
+  useEffect(() => {
+    // AiAgentPanel unmounts while closed; clear the pending token so a later session restore does not steal focus.
+    if (!visibleAiAgentOpen && aiAgentFocusRequestId !== 0) {
+      setAiAgentFocusRequestId(0);
+    }
+  }, [aiAgentFocusRequestId, visibleAiAgentOpen]);
   const aiAgentInset = visibleAiAgentOpen ? `${aiAgentPanelWidth}px` : "0px";
   const editorAreaWidth = Math.max(0, viewportWidth -
     (visibleFileTreeOpen && !compactViewport ? fileTreeWidth : 0) -
@@ -1978,6 +1991,17 @@ function WorkspaceApp() {
     setAiSelectionToolbarAnchor(null);
 
     if (aiCommand.open) {
+      // When text selection auto-opened the bar unfocused, the shortcut focuses it instead of immediately closing it.
+      if (
+        aiCommandVisible &&
+        !aiCommand.submitting &&
+        !aiContextMenuActionPending &&
+        !globalThis.document.activeElement?.closest(".ai-command-layer")
+      ) {
+        setAiCommandFocusRequestId((current) => current + 1);
+        return;
+      }
+
       handleAiCommandClose();
       return;
     }
@@ -1988,14 +2012,18 @@ function WorkspaceApp() {
     if (!selection) return;
 
     updateActiveAiSelection(selection);
-    openAiCommand(selection);
+    if (openAiCommand(selection)) {
+      setAiCommandFocusRequestId((current) => current + 1);
+    }
   }, [
     aiCommand.open,
+    aiCommand.submitting,
+    aiCommandVisible,
+    aiContextMenuActionPending,
     aiFeatureEnabled,
     getActiveAiSelection,
     getEditorSelection,
     handleAiCommandClose,
-    holdAiSelection,
     openAiCommand,
     readOnlyMode,
     sourceSurfaceActive,
@@ -2094,7 +2122,10 @@ function WorkspaceApp() {
   }, [clearAiSelectionToolbarCopySuccess]);
   const handleAiSelectionToolbarOpenCommand = useCallback(() => {
     setAiSelectionToolbarAnchor(null);
-    if (aiCommandVisible) return;
+    if (aiCommandVisible) {
+      setAiCommandFocusRequestId((current) => current + 1);
+      return;
+    }
     handleAiCommandToggle();
   }, [aiCommandVisible, handleAiCommandToggle]);
   const handleAiSelectionToolbarAction = useCallback((intent: AiQuickActionIntent, prompt: string) => {
@@ -3013,14 +3044,27 @@ function WorkspaceApp() {
     setDocumentHistoryRefreshKey((current) => current + 1);
   }, [document.path, documentHistoryOpen]);
   const handleAiAgentToggle = useCallback(() => {
+    if (!aiAgentOpen && viewModeChrome.aiPanel && aiFeatureEnabled) {
+      requestAiAgentFocus();
+    }
     toggleAiAgentPanel();
-  }, [toggleAiAgentPanel]);
+  }, [aiAgentOpen, aiFeatureEnabled, requestAiAgentFocus, toggleAiAgentPanel, viewModeChrome.aiPanel]);
   const handleAiCommandTransferToAgentPanel = useCallback((promptValue: string) => {
     const draft = promptValue.trim();
     if (draft) aiAgent.setDraft(draft);
+    if (viewModeChrome.aiPanel && aiFeatureEnabled) {
+      requestAiAgentFocus();
+    }
     openAiAgentPanel();
     aiCommand.closeAiCommand();
-  }, [aiAgent.setDraft, aiCommand.closeAiCommand, openAiAgentPanel]);
+  }, [
+    aiAgent.setDraft,
+    aiCommand.closeAiCommand,
+    aiFeatureEnabled,
+    openAiAgentPanel,
+    requestAiAgentFocus,
+    viewModeChrome.aiPanel
+  ]);
   const handleOpenSettings = useCallback(() => {
     openSettingsWindow().catch(() => {});
   }, []);
@@ -4711,6 +4755,7 @@ function WorkspaceApp() {
         attachmentError={aiAgent.attachmentError}
         draft={aiAgent.draft}
         draftAttachments={aiAgent.draftAttachments}
+        focusRequestId={aiAgentFocusRequestId}
         language={appLanguage.language}
         messages={aiAgent.messages}
         modelName={aiAgentModelName}
@@ -5270,6 +5315,7 @@ function WorkspaceApp() {
           editorLeftInset={visibleFileTreeOpen && !compactViewport ? `${fileTreeWidth}px` : "0px"}
           editorRightInset={aiAgentInset}
           externalActionPending={aiContextMenuActionPending}
+          focusRequestId={aiCommandFocusRequestId}
           language={appLanguage.language}
           open={aiCommandVisible}
           prompt={aiCommand.prompt}
