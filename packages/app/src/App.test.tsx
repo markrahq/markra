@@ -5849,6 +5849,69 @@ describe("Markra workspace", () => {
     await waitFor(() => expect(getVisibleWritingSurface(container).scrollTop).toBe(240));
   });
 
+  it("focuses the active tab visual editor when switching between multiple tabs", async () => {
+    const guidePath = "/mock-files/vault/docs/guide.md";
+    const notesPath = "/mock-files/vault/docs/notes.md";
+    mockedOpenNativeMarkdownPath.mockResolvedValue({
+      kind: "folder",
+      folder: {
+        path: mockFolderPath,
+        name: "vault"
+      }
+    });
+    mockedListNativeMarkdownFilesForPath.mockResolvedValue([
+      { name: "guide.md", path: guidePath, relativePath: "docs/guide.md" },
+      { name: "notes.md", path: notesPath, relativePath: "docs/notes.md" }
+    ]);
+    mockedReadNativeMarkdownFile.mockImplementation(async (path) => {
+      if (path === guidePath) {
+        return {
+          content: "# Guide\n\nFirst tab body.",
+          name: "guide.md",
+          path: guidePath
+        };
+      }
+
+      return {
+        content: "# Notes\n\nSecond tab body.",
+        name: "notes.md",
+        path: notesPath
+      };
+    });
+
+    const { container } = renderApp();
+
+    fireEvent.keyDown(window, { key: "o", metaKey: true });
+    expect(await screen.findByRole("heading", { name: "vault" })).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole("button", { name: "docs" }));
+    fireEvent.click(await screen.findByRole("button", { name: "docs/guide.md" }));
+    await expectVisibleCodeMirrorText(container, "Guide");
+
+    fireEvent.click(await screen.findByRole("button", { name: "docs/notes.md" }));
+    await expectVisibleCodeMirrorText(container, "Notes");
+
+    const firstTab = screen.getByRole("tab", { name: /guide\.md/ });
+    const secondTab = screen.getByRole("tab", { name: /notes\.md/ });
+    const visibleVisualTextbox = () => within(getVisibleCodeMirrorEditor(container)).getByRole("textbox");
+
+    fireEvent.click(firstTab);
+    await expectVisibleCodeMirrorText(container, "Guide");
+    await waitFor(() => expect(visibleVisualTextbox()).toHaveFocus());
+
+    fireEvent.click(secondTab);
+    await expectVisibleCodeMirrorText(container, "Notes");
+    await waitFor(() => expect(visibleVisualTextbox()).toHaveFocus());
+
+    fireEvent.click(firstTab);
+    await expectVisibleCodeMirrorText(container, "Guide");
+    await waitFor(() => expect(visibleVisualTextbox()).toHaveFocus());
+
+    fireEvent.click(secondTab);
+    await expectVisibleCodeMirrorText(container, "Notes");
+    await waitFor(() => expect(visibleVisualTextbox()).toHaveFocus());
+  });
+
   it("renames an opened markdown file from a titlebar tab double click", async () => {
     const guidePath = "/mock-files/vault/docs/guide.md";
     const renamedPath = "/mock-files/vault/docs/Renamed.md";
