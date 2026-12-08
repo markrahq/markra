@@ -4534,9 +4534,15 @@ function WorkspaceApp() {
         target === "side"
           ? sourceMode ? sourceEditorSelector : visualEditorSelector
           : sourceMode || (splitMode && activeEditorSurface === "source") ? sourceEditorSelector : visualEditorSelector;
+      // Inactive visual tabs stay mounted inside [hidden] wrappers to preserve undo history,
+      // so a plain querySelector would always hit the first tab's hidden editor.
+      const findVisibleTextbox = (selector: string) =>
+        Array.from(pane.querySelectorAll<HTMLElement>(selector)).find(
+          (element) => !element.closest("[hidden], [aria-hidden='true']")
+        ) ?? null;
       const editor =
-        pane.querySelector<HTMLElement>(preferredSelector) ??
-        pane.querySelector<HTMLElement>("[role='textbox']");
+        findVisibleTextbox(preferredSelector) ??
+        findVisibleTextbox("[role='textbox']");
 
       editor?.focus({ preventScroll: true });
     }, 0);
