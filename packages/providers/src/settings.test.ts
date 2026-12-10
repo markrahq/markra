@@ -30,7 +30,7 @@ describe("AI provider settings", () => {
     const { providers: savedProviders, ...selections } = saved;
     expect(settings).toMatchObject(selections);
     expect(settings.providers[0]).toEqual(savedProviders[0]);
-    expect(settings.providers).toHaveLength(2);
+    expect(settings.providers).toHaveLength(3);
     expect(settings.providers[1]).toMatchObject({
       apiKey: "",
       apiStyle: "openai-compatible",
@@ -39,6 +39,16 @@ describe("AI provider settings", () => {
       enabled: false,
       id: "orcarouter",
       name: "OrcaRouter",
+      type: "openai-compatible"
+    });
+    expect(settings.providers[2]).toMatchObject({
+      apiKey: "",
+      apiStyle: "openai-compatible",
+      baseUrl: "https://api.nodecode.ai/v1",
+      defaultModelId: "nodecode-cyber-v1",
+      enabled: false,
+      id: "nodecode",
+      name: "Nodecode",
       type: "openai-compatible"
     });
     expect(saved.providers).toHaveLength(1);
@@ -61,9 +71,38 @@ describe("AI provider settings", () => {
       }]
     };
     const settings = normalizeAiSettings(saved);
-    expect(settings.providers).toHaveLength(1);
+    expect(settings.providers.map((provider) => provider.id)).toEqual(["orcarouter", "nodecode"]);
     expect(settings.providers[0]).toMatchObject(saved.providers[0]);
     expect(settings.defaultModelId).toBe("mock/model");
+  });
+
+  it("preserves saved Nodecode configuration without duplicating or resetting it", () => {
+    const saved = {
+      defaultProviderId: "nodecode",
+      defaultModelId: "nodecode-cyber-v1",
+      providers: [{
+        apiKey: "sk-nc-mock",
+        baseUrl: "https://nodecode.example.test/v1",
+        defaultModelId: "nodecode-cyber-v1",
+        enabled: true,
+        id: "nodecode",
+        models: [{ capabilities: ["text"], enabled: true, id: "nodecode-cyber-v1", name: "My Cyber" }],
+        name: "My Nodecode",
+        type: "openai-compatible"
+      }]
+    };
+    const settings = normalizeAiSettings(saved);
+    expect(settings.providers.map((provider) => provider.id)).toEqual(["nodecode", "orcarouter"]);
+    expect(settings.providers[0]).toMatchObject({
+      apiKey: "sk-nc-mock",
+      baseUrl: "https://nodecode.example.test/v1",
+      defaultModelId: "nodecode-cyber-v1",
+      enabled: true,
+      id: "nodecode",
+      name: "My Nodecode",
+      type: "openai-compatible"
+    });
+    expect(settings.defaultModelId).toBe("nodecode-cyber-v1");
   });
 
   it("includes an independent OrcaRouter configuration in each fresh settings object", () => {
@@ -73,6 +112,16 @@ describe("AI provider settings", () => {
     expect(second).toBeDefined();
     expect(first?.models).not.toBe(second?.models);
     expect(first).toMatchObject({ enabled: false, apiKey: "", defaultModelId: "orcarouter/auto" });
+    expect(first?.models.some((model) => model.enabled && model.id === first.defaultModelId)).toBe(true);
+  });
+
+  it("includes an independent Nodecode configuration in each fresh settings object", () => {
+    const first = createDefaultAiSettings().providers.find((provider) => provider.id === "nodecode");
+    const second = createDefaultAiSettings().providers.find((provider) => provider.id === "nodecode");
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    expect(first?.models).not.toBe(second?.models);
+    expect(first).toMatchObject({ enabled: false, apiKey: "", defaultModelId: "nodecode-cyber-v1" });
     expect(first?.models.some((model) => model.enabled && model.id === first.defaultModelId)).toBe(true);
   });
 

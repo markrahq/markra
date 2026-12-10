@@ -80,6 +80,43 @@ describe("AI chat adapters", () => {
     expect(agent.body).not.toHaveProperty("thinking");
   });
 
+  it("uses the compatible adapter for built-in Nodecode inline and agent requests", () => {
+    const config = createDefaultAiSettings().providers.find((item) => item.id === "nodecode");
+    expect(config).toBeDefined();
+    if (!config) throw new Error("Missing Nodecode provider");
+    const configured = { ...config, apiKey: "sk-nc-mock" };
+    const adapter = getChatAdapterForProvider(configured);
+    expect(adapter).toBe(getChatAdapter("openai-compatible"));
+    const inline = adapter.buildRequest(configured, "nodecode-cyber-v1", messages, { stream: true });
+    expect(inline).toEqual({
+      url: "https://api.nodecode.ai/v1/chat/completions",
+      headers: { Authorization: "Bearer sk-nc-mock", "content-type": "application/json" },
+      body: { messages, model: "nodecode-cyber-v1", temperature: 0.7, stream: true }
+    });
+    const reasoningOn = adapter.buildRequest(configured, "nodecode-cyber-v1", messages, {
+      stream: true,
+      thinkingEnabled: true,
+      tools: [readDocumentTool]
+    });
+    expect(reasoningOn.body).toMatchObject({
+      model: "nodecode-cyber-v1",
+      stream: true,
+      reasoning_effort: "high",
+      tools: [{ type: "function", function: { name: "read_document" } }]
+    });
+    expect(reasoningOn.body).not.toHaveProperty("reasoning");
+    expect(reasoningOn.body).not.toHaveProperty("thinking");
+    const reasoningOff = adapter.buildRequest(configured, "nodecode-cyber-v1", messages, {
+      stream: true,
+      thinkingEnabled: false
+    });
+    expect(reasoningOff.body).toMatchObject({
+      model: "nodecode-cyber-v1",
+      stream: true,
+      reasoning_effort: "none"
+    });
+  });
+
   it("builds OpenAI-compatible chat completion requests with JSON headers", () => {
     const request = getChatAdapter("openai-compatible").buildRequest(
       provider({ baseUrl: "https://proxy.example.test/v1", type: "openai-compatible" }),

@@ -31,6 +31,16 @@ describe("provider thinking formats", () => {
     }
   );
 
+  it("maps Nodecode thinking states to reasoning_effort high, none, or omitted", () => {
+    const config = provider({ id: "nodecode", type: "openai-compatible", baseUrl: "https://api.nodecode.ai/v1" });
+    expect(getOpenAiCompatibleThinkingFormat(config, "nodecode-cyber-v1", true)).toBe("reasoning-effort");
+    expect(getOpenAiCompatibleThinkingFormat(config, "nodecode-cyber-v1", false)).toBe("reasoning-effort");
+    expect(getOpenAiCompatibleThinkingFormat(config, "nodecode-cyber-v1", undefined)).toBeNull();
+    expect(buildOpenAiCompatibleThinkingRequestOptions(config, "nodecode-cyber-v1", { thinkingEnabled: true })).toEqual({ reasoning_effort: "high" });
+    expect(buildOpenAiCompatibleThinkingRequestOptions(config, "nodecode-cyber-v1", { thinkingEnabled: false })).toEqual({ reasoning_effort: "none" });
+    expect(buildOpenAiCompatibleThinkingRequestOptions(config, "nodecode-cyber-v1", {})).toEqual({});
+  });
+
   it("resolves OpenAI-compatible thinking formats before request shaping", () => {
     expect(getOpenAiCompatibleThinkingFormat(provider({ type: "ollama" }), "llama3.3", true)).toBe("ollama-think");
     expect(getOpenAiCompatibleThinkingFormat(provider({
