@@ -192,6 +192,10 @@ describe("useEditorPreferences", () => {
       },
       lineHeight: 1.65,
       markdownShortcuts: {
+        focusEditor: "Mod+Alt+E",
+        focusFileSidebar: "Mod+Alt+N",
+        nextTab: "Mod+Alt+ArrowRight",
+        previousTab: "Mod+Alt+ArrowLeft",
         bold: "Mod+B",
         bulletList: "Mod+Shift+8",
         codeBlock: "Mod+Alt+C",
@@ -314,6 +318,10 @@ describe("useEditorPreferences", () => {
         },
         lineHeight: 1.8,
         markdownShortcuts: {
+          focusEditor: "Mod+Alt+E",
+          focusFileSidebar: "Mod+Alt+N",
+          nextTab: "Mod+Alt+ArrowRight",
+          previousTab: "Mod+Alt+ArrowLeft",
           bold: "Mod+Alt+B",
           bulletList: "Mod+Shift+8",
           codeBlock: "Mod+Alt+C",

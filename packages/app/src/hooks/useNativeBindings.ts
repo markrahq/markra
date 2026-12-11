@@ -55,7 +55,7 @@ type NativeMenuHandlerOptions = {
   runAiQuickAction?: (intent: NativeAiQuickActionIntent, prompt: string) => unknown | Promise<unknown>;
   runEditorShortcut: (
     key: string,
-    modifiers?: Pick<KeyboardEventInit, "altKey" | "code" | "shiftKey"> & { modKey?: boolean }
+    modifiers?: Pick<KeyboardEventInit, "altKey" | "code" | "ctrlKey" | "shiftKey"> & { modKey?: boolean }
   ) => unknown;
   saveDocument: () => unknown | Promise<unknown>;
   saveDocumentAs: () => unknown | Promise<unknown>;
@@ -73,7 +73,10 @@ type ApplicationShortcutOptions = {
   closeDocument?: () => unknown | Promise<unknown>;
   exportHtml?: () => unknown | Promise<unknown>;
   exportPdf?: () => unknown | Promise<unknown>;
+  focusEditor?: () => unknown;
+  focusFileSidebar?: () => unknown;
   markdownShortcuts?: MarkdownShortcutMap;
+  nextTab?: () => unknown;
   openDocument: () => unknown | Promise<unknown>;
   openDocumentReplace?: () => unknown | Promise<unknown>;
   openDocumentSearch?: () => unknown | Promise<unknown>;
@@ -84,6 +87,7 @@ type ApplicationShortcutOptions = {
   openQuickOpen?: () => unknown | Promise<unknown>;
   pastePlainText?: (target?: EventTarget | null) => boolean;
   platform?: DesktopPlatform;
+  previousTab?: () => unknown;
   saveDocument: () => unknown | Promise<unknown>;
   saveDocumentAs: () => unknown | Promise<unknown>;
   syncNow?: () => unknown | Promise<unknown>;
@@ -324,6 +328,7 @@ export function useNativeMenuHandlers({
     latestOptionsRef.current.runEditorShortcut(shortcut.key, {
       altKey: Boolean(shortcut.altKey),
       code: shortcut.code,
+      ...(shortcut.ctrlKey ? { ctrlKey: true } : {}),
       modKey: shortcut.modKey,
       shiftKey: Boolean(shortcut.shiftKey)
     });
@@ -449,7 +454,10 @@ export function useApplicationShortcuts({
   closeDocument,
   exportHtml,
   exportPdf,
+  focusEditor,
+  focusFileSidebar,
   markdownShortcuts,
+  nextTab,
   openBlankEditorWindow,
   openDocument,
   openDocumentReplace,
@@ -460,6 +468,7 @@ export function useApplicationShortcuts({
   openQuickOpen,
   pastePlainText,
   platform = resolveDesktopPlatform(),
+  previousTab,
   saveDocument,
   saveDocumentAs,
   syncNow,
@@ -499,6 +508,10 @@ export function useApplicationShortcuts({
       // that still protects all fixed application shortcuts below.
       const configurableActions: Array<[string, (() => unknown | Promise<unknown>) | undefined]> = [
         [normalizedMarkdownShortcuts.openQuickOpen, openQuickOpen],
+        [normalizedMarkdownShortcuts.nextTab, nextTab],
+        [normalizedMarkdownShortcuts.previousTab, previousTab],
+        [normalizedMarkdownShortcuts.focusFileSidebar, focusFileSidebar],
+        [normalizedMarkdownShortcuts.focusEditor, focusEditor],
         [normalizedMarkdownShortcuts.syncNow, syncNow],
         [normalizedMarkdownShortcuts.toggleMarkdownFiles, toggleMarkdownFiles],
         [normalizedMarkdownShortcuts.toggleDocumentHistory, toggleDocumentHistory],
@@ -594,6 +607,9 @@ export function useApplicationShortcuts({
     exportHtml,
     exportPdf,
     closeDocument,
+    focusEditor,
+    focusFileSidebar,
+    nextTab,
     normalizedMarkdownShortcuts,
     openBlankEditorWindow,
     openDocument,
@@ -605,6 +621,7 @@ export function useApplicationShortcuts({
     openQuickOpen,
     pastePlainText,
     platform,
+    previousTab,
     saveDocument,
     saveDocumentAs,
     syncNow,
