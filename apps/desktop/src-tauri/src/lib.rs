@@ -36,7 +36,7 @@ use ai_chat_attachments::{
     delete_ai_chat_attachment_session, read_ai_chat_attachment, save_ai_chat_attachment,
 };
 use ai_http::{request_ai_provider_json, request_native_chat, request_native_chat_stream};
-use app_exit::{handle_app_exit_requested, request_app_exit};
+use app_exit::{handle_app_exit_requested, handle_window_destroyed_exit, request_app_exit};
 use app_logs::open_log_folder;
 use backup::backup_markdown_folder;
 use clipboard::{read_clipboard_content, read_clipboard_text};
@@ -320,6 +320,7 @@ pub fn run() {
             apply_window_event_chrome(window, event);
             apply_settings_window_lifecycle(&window.app_handle(), window, event);
             remove_editor_window_restore_state(window, event);
+            handle_window_destroyed_exit(&window.app_handle(), window, event);
         })
         .menu(create_application_menu)
         .on_menu_event(|app, event| {
@@ -758,6 +759,24 @@ mod tests {
         assert!(
             single_instance_index < store_plugin_index,
             "single instance plugin should be registered before other plugins"
+        );
+    }
+
+    #[test]
+    fn desktop_handles_window_destroyed_exit_in_window_event_hook() {
+        let lib_source = include_str!("lib.rs");
+        let start = lib_source
+            .find(".on_window_event(|window, event| {")
+            .expect("Tauri builder should register an on_window_event hook");
+        let end = lib_source[start..]
+            .find(".menu(create_application_menu)")
+            .map(|offset| start + offset)
+            .expect("on_window_event hook should precede menu registration");
+        let hook_source = &lib_source[start..end];
+
+        assert!(
+            hook_source.contains("handle_window_destroyed_exit(&window.app_handle(), window, event);"),
+            "window destruction should trigger explicit non-macOS app exit when no user windows remain"
         );
     }
 
