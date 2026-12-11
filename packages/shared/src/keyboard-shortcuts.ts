@@ -5,6 +5,10 @@ type ShortcutModifiers = {
 
 export const keyboardShortcutActions = [
   "openQuickOpen",
+  "nextTab",
+  "previousTab",
+  "focusFileSidebar",
+  "focusEditor",
   "syncNow",
   "toggleMarkdownFiles",
   "toggleDocumentHistory",
@@ -58,6 +62,8 @@ export const defaultKeyboardShortcuts: KeyboardShortcutBindings = {
   bold: "Mod+B",
   bulletList: "Mod+Shift+8",
   codeBlock: "Mod+Alt+C",
+  focusEditor: "Mod+Alt+E",
+  focusFileSidebar: "Mod+Alt+N",
   heading1: "Mod+Alt+1",
   heading2: "Mod+Alt+2",
   heading3: "Mod+Alt+3",
@@ -65,10 +71,12 @@ export const defaultKeyboardShortcuts: KeyboardShortcutBindings = {
   inlineCode: "Mod+E",
   italic: "Mod+I",
   link: "Mod+K",
+  nextTab: "Mod+Alt+ArrowRight",
   orderedList: "Mod+Shift+7",
   pastePlainText: "Mod+Shift+V",
   paragraph: "Mod+Alt+0",
   openQuickOpen: "Mod+P",
+  previousTab: "Mod+Alt+ArrowLeft",
   quote: "Mod+Shift+B",
   syncNow: "Mod+Alt+R",
   strikethrough: "Mod+Shift+X",
@@ -93,6 +101,10 @@ const previousDefaultKeyboardShortcuts: Partial<KeyboardShortcutBindings> = {
 };
 
 const introducedKeyboardShortcutFallbacks: Partial<Record<KeyboardShortcutAction, readonly string[]>> = {
+  focusEditor: ["Mod+Shift+Alt+E", "Mod+Shift+Alt+D"],
+  focusFileSidebar: ["Mod+Shift+Alt+N", "Mod+Shift+Alt+B"],
+  nextTab: ["Mod+Shift+Alt+ArrowRight"],
+  previousTab: ["Mod+Shift+Alt+ArrowLeft"],
   toggleTypewriterMode: [
     "Mod+Shift+Alt+Y",
     "Mod+Shift+Alt+U",
@@ -132,12 +144,13 @@ const reservedKeyboardShortcutChords = new Set([
 
 export type ParsedKeyboardShortcut = {
   alt: boolean;
+  ctrl?: true;
   key: string;
   mod: boolean;
   shift: boolean;
 };
 
-export type KeyboardShortcutEventInit = Pick<KeyboardEventInit, "altKey" | "code" | "shiftKey"> & {
+export type KeyboardShortcutEventInit = Pick<KeyboardEventInit, "altKey" | "code" | "ctrlKey" | "shiftKey"> & {
   key: string;
   modKey: boolean;
 };
@@ -225,12 +238,16 @@ const punctuationShortcutKeys = new Set([
   "/"
 ]);
 
+const navigationShortcutKeys = new Map(
+  ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Tab"].map((key) => [key.toLowerCase(), key])
+);
+
 function normalizeShortcutKey(key: string) {
   if (/^[a-z]$/iu.test(key)) return key.toUpperCase();
   if (/^[0-9]$/u.test(key)) return key;
   if (punctuationShortcutKeys.has(key)) return key;
 
-  return null;
+  return navigationShortcutKeys.get(key.toLowerCase()) ?? null;
 }
 
 function shortcutKeyFromKeyboardEvent(
@@ -257,6 +274,7 @@ export function parseKeyboardShortcut(shortcut: unknown): ParsedKeyboardShortcut
     .filter(Boolean);
 
   let alt = false;
+  let ctrl = false;
   let key: string | null = null;
   let mod = false;
   let shift = false;
@@ -267,6 +285,12 @@ export function parseKeyboardShortcut(shortcut: unknown): ParsedKeyboardShortcut
     if (lowerPart === "mod" || lowerPart === "cmdorctrl") {
       if (mod) return null;
       mod = true;
+      continue;
+    }
+
+    if (lowerPart === "ctrl" || lowerPart === "control") {
+      if (ctrl) return null;
+      ctrl = true;
       continue;
     }
 
@@ -287,10 +311,13 @@ export function parseKeyboardShortcut(shortcut: unknown): ParsedKeyboardShortcut
     if (key === null) return null;
   }
 
-  if ((!mod && !alt) || key === null) return null;
+  if (key === null || (!mod && !alt && !ctrl)) return null;
+  // Tab is used for focus traversal, and Command+Tab belongs to macOS.
+  if (key === "Tab" ? !ctrl || mod : ctrl) return null;
 
   return {
     alt,
+    ...(ctrl ? { ctrl: true as const } : {}),
     key,
     mod,
     shift
@@ -303,6 +330,7 @@ export function formatKeyboardShortcut(shortcut: unknown) {
 
   return [
     parsed.mod ? "Mod" : null,
+    parsed.ctrl ? "Ctrl" : null,
     parsed.shift ? "Shift" : null,
     parsed.alt ? "Alt" : null,
     parsed.key
@@ -326,6 +354,7 @@ export function keyboardShortcutToKeyboardEventInit(shortcut: unknown): Keyboard
     shiftKey: parsed.shift
   };
   if (code) eventInit.code = code;
+  if (parsed.ctrl) eventInit.ctrlKey = true;
 
   return eventInit;
 }
@@ -346,7 +375,7 @@ export function keyboardShortcutFromKeyboardEvent(
   if (!key) return null;
 
   return formatKeyboardShortcut([
-    mod ? "Mod" : null,
+    key === "Tab" && event.ctrlKey ? "Ctrl" : mod ? "Mod" : null,
     event.shiftKey ? "Shift" : null,
     event.altKey ? "Alt" : null,
     key
@@ -359,6 +388,7 @@ export function keyboardShortcutToNativeAccelerator(shortcut: unknown) {
 
   return [
     parsed.mod ? "CmdOrCtrl" : null,
+    parsed.ctrl ? "Ctrl" : null,
     parsed.shift ? "Shift" : null,
     parsed.alt ? "Alt" : null,
     parsed.key
@@ -436,7 +466,7 @@ export function matchesKeyboardShortcutEvent(
   if (event.metaKey && event.ctrlKey) return false;
 
   return (
-    isKeyboardShortcutModKey(event) === parsed.mod &&
+    (parsed.ctrl ? event.ctrlKey : isKeyboardShortcutModKey(event) === parsed.mod) &&
     key.toLowerCase() === parsed.key.toLowerCase() &&
     event.altKey === parsed.alt &&
     event.shiftKey === parsed.shift

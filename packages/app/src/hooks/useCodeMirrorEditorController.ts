@@ -254,7 +254,7 @@ export function useCodeMirrorEditorController() {
   const runEditorShortcut = useCallback(
     (
       key: string,
-      modifiers: Pick<KeyboardEventInit, "altKey" | "code" | "shiftKey"> & { modKey?: boolean } = {},
+      modifiers: Pick<KeyboardEventInit, "altKey" | "code" | "ctrlKey" | "shiftKey"> & { modKey?: boolean } = {},
       options: { focusEditor?: boolean } = {},
     ) => {
       const view = viewRef.current;
@@ -267,9 +267,9 @@ export function useCodeMirrorEditorController() {
         return handled;
       }
 
-      const { modKey = true, ...eventModifiers } = modifiers;
-      const ctrlKey = modKey && !mac;
-      const metaKey = modKey && mac;
+      const { modKey = !modifiers.ctrlKey, ctrlKey: explicitCtrlKey, ...eventModifiers } = modifiers;
+      const ctrlKey = Boolean(explicitCtrlKey) || (modKey && !mac);
+      const metaKey = !explicitCtrlKey && modKey && mac;
       const physicalShortcut = eventModifiers.code
         ? keyboardShortcutFromKeyboardEvent({
             altKey: Boolean(eventModifiers.altKey),

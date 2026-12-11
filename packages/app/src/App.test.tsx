@@ -5912,6 +5912,71 @@ describe("Markra workspace", () => {
     await waitFor(() => expect(visibleVisualTextbox()).toHaveFocus());
   });
 
+  it("opens and cycles documents from the keyboard and moves focus between the editor and file tree", async () => {
+    const files = ["alpha", "beta", "gamma"].map((name) => ({
+      name: `${name}.md`,
+      path: `${mockFolderPath}/${name}.md`,
+      relativePath: `${name}.md`
+    }));
+    mockedOpenNativeMarkdownPath.mockResolvedValue({
+      kind: "folder",
+      folder: { path: mockFolderPath, name: "vault" }
+    });
+    mockedListNativeMarkdownFilesForPath.mockResolvedValue(files);
+    mockedReadNativeMarkdownFile.mockImplementation(async (path) => {
+      const file = files.find((item) => item.path === path);
+      if (!file) throw new Error(`Unexpected test path ${path}`);
+      return { ...file, content: `# ${file.name}\n\nSynthetic body.` };
+    });
+
+    const { container } = renderApp();
+    const visibleTextbox = () => within(getVisibleCodeMirrorEditor(container)).getByRole("textbox");
+    const expectEditorFocus = async (text: string) => {
+      await expectVisibleCodeMirrorText(container, text);
+      await waitFor(() => expect(visibleTextbox()).toHaveFocus());
+    };
+
+    fireEvent.keyDown(window, { key: "o", metaKey: true });
+    await screen.findByRole("heading", { name: "vault" });
+    for (const name of ["alpha.md", "beta.md"]) {
+      fireEvent.click(await screen.findByRole("button", { name }));
+      await expectVisibleCodeMirrorText(container, name);
+    }
+
+    fireEvent.keyDown(window, { key: "ArrowRight", altKey: true, metaKey: true });
+    await expectEditorFocus("alpha.md");
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true, metaKey: true });
+    await expectEditorFocus("beta.md");
+
+    fireEvent.keyDown(window, { key: "m", shiftKey: true, metaKey: true });
+    fireEvent.keyDown(window, { key: "n", altKey: true, metaKey: true });
+    const beta = await screen.findByRole("treeitem", { name: "beta.md" });
+    await waitFor(() => expect(beta).toHaveFocus());
+    fireEvent.keyDown(beta, { key: "ArrowRight", altKey: true, metaKey: true });
+    await expectEditorFocus("alpha.md");
+
+    fireEvent.keyDown(window, { key: "n", altKey: true, metaKey: true });
+    const alpha = screen.getByRole("treeitem", { name: "alpha.md" });
+    await waitFor(() => expect(alpha).toHaveFocus());
+    fireEvent.keyDown(alpha, { key: "e", altKey: true, metaKey: true });
+    await expectEditorFocus("alpha.md");
+
+    fireEvent.keyDown(window, { key: "n", altKey: true, metaKey: true });
+    await waitFor(() => expect(alpha).toHaveFocus());
+    fireEvent.keyDown(alpha, { key: "End" });
+    const gamma = screen.getByRole("treeitem", { name: "gamma.md" });
+    expect(gamma).toHaveFocus();
+    fireEvent.keyDown(gamma, { key: "Enter" });
+    await expectEditorFocus("gamma.md");
+
+    fireEvent.keyDown(window, { key: "p", metaKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Quick open" });
+    const search = within(dialog).getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "beta" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    await expectEditorFocus("beta.md");
+  });
+
   it("renames an opened markdown file from a titlebar tab double click", async () => {
     const guidePath = "/mock-files/vault/docs/guide.md";
     const renamedPath = "/mock-files/vault/docs/Renamed.md";

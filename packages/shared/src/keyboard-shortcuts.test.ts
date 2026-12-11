@@ -26,6 +26,34 @@ describe("keyboard shortcuts", () => {
     expect(new Set(shortcuts).size).toBe(shortcuts.length);
   });
 
+  it("records directional and Control+Tab shortcuts for document navigation", () => {
+    const next = new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, metaKey: true });
+    const previous = new KeyboardEvent("keydown", { key: "Tab", ctrlKey: true, shiftKey: true });
+
+    expect(keyboardShortcutFromKeyboardEvent(next)).toBe(defaultKeyboardShortcuts.nextTab);
+    expect(defaultKeyboardShortcuts.nextTab).toBe("Mod+Alt+ArrowRight");
+    expect(matchesKeyboardShortcutEvent(next, defaultKeyboardShortcuts.nextTab)).toBe(true);
+    expect(keyboardShortcutFromKeyboardEvent(previous)).toBe("Ctrl+Shift+Tab");
+    expect(keyboardShortcutToKeyboardEventInit("Ctrl+Shift+Tab")).toMatchObject({ ctrlKey: true, key: "Tab", shiftKey: true });
+    expect(keyboardShortcutToNativeAccelerator("Ctrl+Shift+Tab")).toBe("Ctrl+Shift+Tab");
+    expect(normalizeKeyboardShortcuts({ previousTab: "Ctrl+Shift+Tab" }).previousTab).toBe("Ctrl+Shift+Tab");
+    expect(matchesKeyboardShortcutEvent(previous, "Ctrl+Shift+Tab")).toBe(true);
+    expect(matchesKeyboardShortcutEvent(new KeyboardEvent("keydown", {
+      key: "Tab",
+      metaKey: true,
+      shiftKey: true
+    }), "Ctrl+Shift+Tab")).toBe(false);
+  });
+
+  it("keeps existing bindings when adding sidebar and editor focus commands", () => {
+    const shortcuts = normalizeKeyboardShortcuts({ bold: "Mod+Alt+N", link: "Mod+Alt+E" });
+
+    expect(shortcuts.bold).toBe("Mod+Alt+N");
+    expect(shortcuts.link).toBe("Mod+Alt+E");
+    expect(shortcuts.focusFileSidebar).toBe("Mod+Shift+Alt+N");
+    expect(shortcuts.focusEditor).toBe("Mod+Shift+Alt+E");
+  });
+
   it("includes manual sync as a configurable application shortcut", () => {
     expect(keyboardShortcutActions).toContain("syncNow");
     expect(defaultKeyboardShortcuts.syncNow).toBe("Mod+Alt+R");
