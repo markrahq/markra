@@ -1,3 +1,10 @@
+## [2.14.14](https://github.com/markrahq/markra/compare/v2.14.13...v2.14.14) (2026-12-11)
+
+### Bug Fixes
+
+* **app:** focus visible active tab editor when switching tabs ([#818](https://github.com/markrahq/markra/issues/818)) ([d232677](https://github.com/markrahq/markra/commit/d232677ef5c01b8381e8d8b4b98c2bc2f270c5ac))
+* **desktop:** exit app when last user window closes on non-macOS ([#822](https://github.com/markrahq/markra/issues/822)) ([d854def](https://github.com/markrahq/markra/commit/d854def8df61b862562bb70ebe9e7c03764c6c0f))
+
 ## [2.14.13](https://github.com/markrahq/markra/compare/v2.14.12...v2.14.13) (2026-12-06)
 
 ### Bug Fixes
