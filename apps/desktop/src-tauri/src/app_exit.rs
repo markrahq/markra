@@ -51,6 +51,41 @@ fn should_intercept_app_exit(code: Option<i32>, user_window_count: usize) -> boo
     code.is_none() && user_window_count > 0
 }
 
+fn is_remaining_user_window(label: &str, destroyed_label: &str) -> bool {
+    label != destroyed_label && !is_settings_window_label(label)
+}
+
+fn should_exit_on_window_destroyed(platform: &str, remaining_user_window_count: usize) -> bool {
+    platform != "macos" && remaining_user_window_count == 0
+}
+
+pub(crate) fn handle_window_destroyed_exit<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::Window<R>,
+    event: &tauri::WindowEvent,
+) {
+    if !matches!(event, tauri::WindowEvent::Destroyed) {
+        return;
+    }
+
+    let destroyed_label = window.label();
+    let remaining_user_window_count = app
+        .webview_windows()
+        .keys()
+        .filter(|label| is_remaining_user_window(label, destroyed_label))
+        .count();
+    if !should_exit_on_window_destroyed(std::env::consts::OS, remaining_user_window_count) {
+        return;
+    }
+
+    // On Windows/Linux there is no Dock reopen path. Requesting exit explicitly
+    // posts Message::RequestExit(0) through Tao's user-event channel (which
+    // re-arms RDW_INTERNALPAINT and runs RunEvent::Exit cleanup), preventing
+    // the event loop from stalling after WM_DESTROY + WebView2 teardown or
+    // racing with the hidden prewarmed Settings window.
+    app.exit(0);
+}
+
 /// Emits the app-exit-requested event to the focused (or first) user window so
 /// the frontend can run its discard/save confirmation flow. No-op when there
 /// is no visible user window to confirm with. This does not call
@@ -143,5 +178,22 @@ mod tests {
         ];
 
         assert_eq!(app_exit_target_label(&windows).as_deref(), Some("main"));
+    }
+
+    #[test]
+    fn counts_only_other_non_settings_windows_as_remaining_user_windows() {
+        assert!(is_remaining_user_window("markra-editor-1", "main"));
+        assert!(is_remaining_user_window("main", "markra-settings"));
+        assert!(!is_remaining_user_window("main", "main"));
+        assert!(!is_remaining_user_window("markra-settings", "main"));
+    }
+
+    #[test]
+    fn exits_on_non_macos_when_last_user_window_is_destroyed() {
+        assert!(should_exit_on_window_destroyed("windows", 0));
+        assert!(should_exit_on_window_destroyed("linux", 0));
+        assert!(!should_exit_on_window_destroyed("windows", 1));
+        assert!(!should_exit_on_window_destroyed("linux", 1));
+        assert!(!should_exit_on_window_destroyed("macos", 0));
     }
 }

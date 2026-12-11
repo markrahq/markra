@@ -981,7 +981,7 @@ where
         };
 
         if should_destroy && !window.is_visible().unwrap_or(false) {
-            let _ = window.close();
+            let _ = window.destroy();
         }
     });
 }
@@ -1090,7 +1090,9 @@ fn close_settings_window_if_no_user_windows<R>(
 
     reset_settings_window_runtime_state();
     if let Some(settings_window) = windows.get(SETTINGS_WINDOW_LABEL) {
-        let _ = settings_window.close();
+        // Destroy the auxiliary Settings window directly so shutdown does not
+        // depend on an extra CloseRequested round-trip while tearing down.
+        let _ = settings_window.destroy();
     }
 }
 
@@ -1195,7 +1197,7 @@ fn spawn_settings_window_with_mode<R>(
         if let Some(window) = app.get_webview_window(SETTINGS_WINDOW_LABEL) {
             if !app_has_visible_user_window(&app, None) {
                 reset_settings_window_runtime_state();
-                let _ = window.close();
+                let _ = window.destroy();
                 return;
             }
 
@@ -1268,7 +1270,7 @@ fn spawn_settings_window_with_mode<R>(
                 hide_native_menu_for_window(&window);
                 if !app_has_visible_user_window(&app, None) {
                     reset_settings_window_runtime_state();
-                    let _ = window.close();
+                    let _ = window.destroy();
                     return;
                 }
 
@@ -1280,7 +1282,7 @@ fn spawn_settings_window_with_mode<R>(
                         schedule_settings_window_idle_destroy(window.clone());
                     }
                     SettingsWindowCreationResult::Canceled => {
-                        let _ = window.close();
+                        let _ = window.destroy();
                     }
                 }
             }
@@ -1633,6 +1635,28 @@ mod tests {
     fn settings_window_lifecycle_closes_auxiliary_window_without_user_windows() {
         assert!(should_close_settings_auxiliary_window(false));
         assert!(!should_close_settings_auxiliary_window(true));
+    }
+
+    #[test]
+    fn settings_window_teardown_destroys_auxiliary_window_without_close_interception() {
+        let source = include_str!("windows.rs");
+        let start = source
+            .find("fn close_settings_window_if_no_user_windows")
+            .expect("close_settings_window_if_no_user_windows should exist");
+        let end = source[start..]
+            .find("pub(crate) fn apply_settings_window_lifecycle")
+            .map(|offset| start + offset)
+            .expect("close_settings_window_if_no_user_windows should precede apply_settings_window_lifecycle");
+        let teardown_source = &source[start..end];
+
+        assert!(
+            teardown_source.contains("settings_window.destroy()"),
+            "auxiliary Settings window teardown should destroy the window directly"
+        );
+        assert!(
+            !teardown_source.contains("settings_window.close()"),
+            "auxiliary Settings window teardown should not rely on soft close()"
+        );
     }
 
     #[test]
