@@ -6519,6 +6519,98 @@ describe("Markra workspace", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: "Markdown document" })).toHaveFocus());
   });
 
+  describe("outline of the document in use", () => {
+    const firstPath = "/mock-files/vault/first.md";
+    const secondPath = "/mock-files/vault/second.md";
+    const contents: Record<string, string> = {
+      [firstPath]: "# First\n\nOne\n\n## First details\n\nTwo",
+      [secondPath]: "# Second\n\nThree\n\n## Second details\n\nFour"
+    };
+    const outline = () => screen.getByRole("list", { name: "Document outline" });
+    const currentSection = () => outline().querySelector("[aria-current='location']")?.textContent ?? null;
+    const editorIn = (pane: Element) => {
+      const content = [...pane.querySelectorAll<HTMLElement>(".cm-content")].find((element) => !element.closest("[hidden]"));
+      const view = content ? EditorView.findFromDOM(content) : null;
+      if (!view) throw new Error("Expected a visible editor");
+      return view;
+    };
+    const placeCursor = (view: EditorView, text: string) => act(() => {
+      view.dispatch({ selection: EditorSelection.cursor(view.state.doc.toString().indexOf(text)) });
+    });
+
+    async function openBothDocuments() {
+      mockedOpenNativeMarkdownPath.mockResolvedValue({
+        kind: "folder",
+        folder: { path: mockFolderPath, name: "vault" }
+      });
+      mockedListNativeMarkdownFilesForPath.mockResolvedValue([
+        { name: "first.md", path: firstPath, relativePath: "first.md" },
+        { name: "second.md", path: secondPath, relativePath: "second.md" }
+      ]);
+      mockedReadNativeMarkdownFile.mockImplementation(async (path) => ({
+        content: contents[path] ?? "",
+        name: path === firstPath ? "first.md" : "second.md",
+        path
+      }));
+      const { container } = renderApp();
+
+      fireEvent.keyDown(window, { key: "o", metaKey: true });
+      fireEvent.click(await screen.findByRole("button", { name: "first.md" }));
+      await expectVisibleCodeMirrorText(container, "First details");
+      placeCursor(editorIn(container), "Two");
+      fireEvent.click(await screen.findByRole("button", { name: "second.md" }));
+      await expectVisibleCodeMirrorText(container, "Second details");
+      placeCursor(editorIn(container), "Three");
+
+      return container;
+    }
+
+    it("highlights the current section of the tab that becomes active", async () => {
+      const container = await openBothDocuments();
+      expect(currentSection()).toBe("Second");
+
+      fireEvent.click(screen.getByRole("tab", { name: /first\.md/ }));
+      await expectVisibleCodeMirrorText(container, "First details");
+      expect(currentSection()).toBe("First details");
+
+      fireEvent.click(screen.getByRole("tab", { name: /second\.md/ }));
+      await expectVisibleCodeMirrorText(container, "Second details");
+      expect(currentSection()).toBe("Second");
+    });
+
+    it("follows the focused document in side-by-side mode", async () => {
+      const container = await openBothDocuments();
+      fireEvent.click(screen.getByRole("tab", { name: /first\.md/ }));
+      await expectVisibleCodeMirrorText(container, "First details");
+      fireEvent.contextMenu(screen.getByRole("tab", { name: /second\.md/ }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Open to side" }));
+
+      const mainPane = container.querySelector(".editor-side-by-side-surface > div:first-child")!;
+      const sidePane = container.querySelector(".side-document-pane")!;
+      const mainEditor = editorIn(mainPane);
+      const sideEditor = editorIn(sidePane);
+      placeCursor(mainEditor, "Two");
+      const mainCursor = mainEditor.state.selection.main.head;
+
+      act(() => sideEditor.focus());
+      await waitFor(() => expect(outline()).toHaveTextContent("Second details"));
+      expect(outline()).not.toHaveTextContent("First");
+      placeCursor(sideEditor, "Three");
+      expect(currentSection()).toBe("Second");
+
+      fireEvent.click(within(outline()).getByRole("button", { name: "Second details" }));
+      expect(sideEditor.state.selection.main.head).toBe(contents[secondPath]!.indexOf("## Second details"));
+      expect(mainEditor.state.selection.main.head).toBe(mainCursor);
+      expect(currentSection()).toBe("Second details");
+
+      act(() => mainEditor.focus());
+      await waitFor(() => expect(outline()).toHaveTextContent("First details"));
+      expect(outline()).not.toHaveTextContent("Second");
+      placeCursor(mainEditor, "Two");
+      expect(currentSection()).toBe("First details");
+    });
+  });
+
   it("scrolls a selected outline heading below the top of the writing viewport", async () => {
     mockOpenMarkdownFile({
       content: "# Native file\n\nParagraph\n\n## Details\n\nTarget body",

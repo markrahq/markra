@@ -67,7 +67,7 @@ import { useEditorPreferences } from "./hooks/useEditorPreferences";
 import { useDeferredAiSelectionReveal } from "./hooks/ai-selection-reveal";
 import { useExportSettings } from "./hooks/useExportSettings";
 import { useFileIgnoreSettings } from "./hooks/useFileIgnoreSettings";
-import { useCodeMirrorEditorController } from "./hooks/useCodeMirrorEditorController";
+import { selectCodeMirrorOutlineItem, useCodeMirrorEditorController } from "./hooks/useCodeMirrorEditorController";
 import { shouldFocusEditorOnReady } from "./lib/editor-focus";
 import { editableTextControlFromTarget } from "./lib/editable-target";
 import {
@@ -116,8 +116,10 @@ import { dismissAppToast, showAppToast } from "./lib/app-toast";
 import { appVersion } from "./lib/app-version";
 import {
   createMarkdownImageSrcResolver,
+  getMarkdownOutline,
   getWordCount,
-  parseMarkdownLocalResourceReferences
+  parseMarkdownLocalResourceReferences,
+  type MarkdownOutlineItem
 } from "@markra/markdown";
 import { buildMarkdownHtmlDocument, exportDocumentFileName, localFileUrlFromPath } from "./lib/document-export";
 import {
@@ -524,6 +526,8 @@ function WorkspaceApp() {
   const [aiSelectionToolbarCopySucceeded, setAiSelectionToolbarCopySucceeded] = useState(false);
   const [aiContextMenuActionPending, setAiContextMenuActionPending] = useState(false);
   const [activeOutlineIndex, setActiveOutlineIndex] = useState<number | null>(null);
+  const [sideOutlineIndex, setSideOutlineIndex] = useState<number | null>(null);
+  const sideVisualEditorRef = useRef<EditorView | null>(null);
   const setAiSelectionToolbarAnchorIfChanged = useCallback((nextAnchor: SelectionAnchor | null) => {
     setAiSelectionToolbarAnchor((currentAnchor) =>
       selectionAnchorsEqual(currentAnchor, nextAnchor) ? currentAnchor : nextAnchor
@@ -1007,9 +1011,6 @@ function WorkspaceApp() {
 
     handleVisualEditorReady(activeEditor, { autoFocus: false });
   }, [activeTabId, document.revision, handleVisualEditorReady]);
-  useEffect(() => {
-    setActiveOutlineIndex(null);
-  }, [activeTabId, document.path]);
   const workspaceKey = document.path ?? fileTree.sourcePath ?? null;
   setWorkspaceBackupSyncSourcePath(fileTreeSourcePath ?? document.path);
   const workspaceSearch = useWorkspaceSearch({
@@ -3129,6 +3130,20 @@ function WorkspaceApp() {
     () => createMarkdownImageSrcResolver(sideDocumentTab?.path ?? null),
     [sideDocumentTab?.path]
   );
+  const sideOutlineItems = useMemo(
+    () => focusedSideDocumentTabId && sideDocumentTab ? getMarkdownOutline(sideDocumentTab.content) : null,
+    [focusedSideDocumentTabId, sideDocumentTab?.content]
+  );
+  const handleSideVisualEditorReady = useCallback((readyEditor: EditorView | null, disposedEditor?: EditorView) => {
+    if (readyEditor || sideVisualEditorRef.current === disposedEditor) {
+      sideVisualEditorRef.current = readyEditor;
+    }
+  }, []);
+  const handleSelectSideOutlineItem = useCallback((item: MarkdownOutlineItem, index: number) => {
+    if (sideVisualEditorRef.current) {
+      selectCodeMirrorOutlineItem(sideVisualEditorRef.current, item, index);
+    }
+  }, []);
   const sideDocumentWordCount = useMemo(
     () => sideDocumentTab ? getWordCount(sideDocumentTab.content) : 0,
     [sideDocumentTab?.content]
@@ -4935,7 +4950,7 @@ function WorkspaceApp() {
           editorAgentLayoutStyle={{ gridTemplateColumns: `minmax(0,1fr) ${aiAgentInset}` }}
           editorDropTargetActive={editorTabDropTargetActive}
           fileTree={{
-            activeOutlineIndex: activeDocumentOutlineIndex,
+            activeOutlineIndex: sideOutlineItems ? sideOutlineIndex : activeDocumentOutlineIndex,
             autoRevealActiveFile: editorPreferences.preferences.autoRevealActiveFile,
             currentPath: currentFileTreePath,
             customTemplates: markdownTemplates,
@@ -4957,7 +4972,7 @@ function WorkspaceApp() {
               : fileTreeMinWidth,
             open: visibleFileTreeOpen,
             operationRevealPaths: workspaceOperationRevealPaths,
-            outlineItems,
+            outlineItems: sideOutlineItems ?? outlineItems,
             outlineVisible: viewModeChrome.outline,
             recentFolders: recentMarkdownFolders,
             recentFoldersOpen: recentMarkdownFoldersOpen,
@@ -5019,7 +5034,7 @@ function WorkspaceApp() {
             onResizeEnd: compactViewport ? undefined : endFileTreeResize,
             onResizeStart: compactViewport ? undefined : startFileTreeResize,
             onSaveFileAsTemplate: handleSaveMarkdownFileAsTemplate,
-            onSelectOutlineItem: editor.selectOutlineItem,
+            onSelectOutlineItem: sideOutlineItems ? handleSelectSideOutlineItem : editor.selectOutlineItem,
             onToggleMarkdownFiles: handleFileTreeToggle,
             onWorkspaceSearchOpen: handleSidebarWorkspaceSearchOpen,
             platform: windowsSelfDrawnChromeEnabled ? "windows" : desktopPlatform
@@ -5255,6 +5270,8 @@ function WorkspaceApp() {
                         markdownShortcuts={editorPreferences.preferences.markdownShortcuts}
                         paragraphSpacingPx={editorPreferences.preferences.paragraphSpacingPx}
                         mode={sourceMode ? "source" : "visual"}
+                        onActiveOutlineIndexChange={setSideOutlineIndex}
+                        onEditorReady={handleSideVisualEditorReady}
                         onSaveClipboardAttachment={(attachment) => handleSaveClipboardAttachment(attachment, sideDocumentTab.path)}
                         openLocalAttachment={(src) => handleOpenLocalAttachment(src, sideDocumentTab.path)}
                         openExternalUrl={handleOpenEditorLink}

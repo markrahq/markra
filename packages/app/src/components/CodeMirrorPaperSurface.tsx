@@ -370,6 +370,17 @@ const paperTheme = EditorView.theme({
   },
 });
 
+type HeadingAnchors = ReturnType<typeof readCodeMirrorHeadingAnchors>;
+
+function activeHeadingIndex(headingAnchors: HeadingAnchors, position: number) {
+  let activeIndex: number | null = null;
+  for (const [index, heading] of headingAnchors.entries()) {
+    if (heading.from > position) break;
+    activeIndex = index;
+  }
+  return activeIndex;
+}
+
 export function CodeMirrorPaperSurface({
   autoFocus = false,
   documentPath,
@@ -407,6 +418,7 @@ export function CodeMirrorPaperSurface({
     useState<SpellcheckSuggestionMenuState | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const headingAnchorsRef = useRef<HeadingAnchors | null>(null);
   const initialContentRef = useRef(initialContent);
   const documentPathRef = useRef(documentPath);
   const extendedSyntaxRef = useRef(extendedSyntax);
@@ -449,6 +461,20 @@ export function CodeMirrorPaperSurface({
 
   useEffect(() => {
     onActiveOutlineIndexChangeRef.current = onActiveOutlineIndexChange;
+    if (!onActiveOutlineIndexChange) return;
+
+    const view = viewRef.current;
+    if (view) {
+      // The document became active without a cursor move, as on a tab switch.
+      headingAnchorsRef.current ??= readCodeMirrorHeadingAnchors(view.state);
+      onActiveOutlineIndexChange(
+        activeHeadingIndex(headingAnchorsRef.current, view.state.selection.main.head),
+      );
+    }
+
+    return () => {
+      onActiveOutlineIndexChange(null);
+    };
   }, [onActiveOutlineIndexChange]);
 
   useEffect(() => {
@@ -549,9 +575,6 @@ export function CodeMirrorPaperSurface({
   useEffect(() => {
     const container = containerRef.current;
     if (!container || viewRef.current) return;
-
-    let headingAnchors: ReturnType<typeof readCodeMirrorHeadingAnchors> | null =
-      null;
 
     const view = new EditorView({
       parent: container,
@@ -656,6 +679,7 @@ export function CodeMirrorPaperSurface({
                 );
               }
 
+              let headingAnchors = headingAnchorsRef.current;
               if (headingAnchors === null) {
                 headingAnchors = readCodeMirrorHeadingAnchors(update.state);
               } else if (update.docChanged) {
@@ -666,12 +690,10 @@ export function CodeMirrorPaperSurface({
                   update.changes,
                 );
               }
-              let activeOutlineIndex: number | null = null;
-              for (const [index, heading] of headingAnchors.entries()) {
-                if (heading.from > selection.head) break;
-                activeOutlineIndex = index;
-              }
-              onActiveOutlineIndexChangeRef.current?.(activeOutlineIndex);
+              headingAnchorsRef.current = headingAnchors;
+              onActiveOutlineIndexChangeRef.current?.(
+                activeHeadingIndex(headingAnchors, selection.head),
+              );
             }
 
             if (update.docChanged) {
@@ -697,10 +719,10 @@ export function CodeMirrorPaperSurface({
     if (autoFocus) view.focus();
 
     return () => {
-      onActiveOutlineIndexChangeRef.current?.(null);
       onTextSelectionChangeRef.current?.(null);
       view.destroy();
       viewRef.current = null;
+      headingAnchorsRef.current = null;
       onEditorReadyRef.current(null, view);
     };
   }, []);
