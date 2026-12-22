@@ -7155,6 +7155,8 @@ describe("Markra workspace", () => {
   });
 
   it("opens and saves markdown files through native Tauri file APIs", async () => {
+    const track = vi.fn();
+    configureAppRuntime({ ...createDefaultAppRuntime(), analytics: { track, isEnabled: () => true, setEnabled: vi.fn() } });
     mockOpenMarkdownFile({
       content: "# Native file\n\nOpened from disk.",
       name: "native.md",
@@ -7182,6 +7184,7 @@ describe("Markra workspace", () => {
         })
       )
     );
+    await waitFor(() => expect(track.mock.calls).toEqual([["file_opened"], ["file_saved"]]));
   });
 
   it("keeps edits unsaved when browser write access is denied and lets Save As recover", async () => {
@@ -7219,6 +7222,8 @@ describe("Markra workspace", () => {
   });
 
   it("switches between the visual editor and markdown source mode", async () => {
+    const track = vi.fn();
+    configureAppRuntime({ ...createDefaultAppRuntime(), analytics: { track, isEnabled: () => true, setEnabled: vi.fn() } });
     const { container } = renderApp();
 
     await expectVisibleMarkdownText("Welcome to Markra");
@@ -7237,6 +7242,7 @@ describe("Markra workspace", () => {
 
     expect(await screen.findByRole("heading", { name: "Source edit" })).toBeInTheDocument();
     expect(screen.getByText("Updated from source mode.")).toBeInTheDocument();
+    expect(track.mock.calls).toEqual([["editor_mode_changed", "source"], ["editor_mode_changed", "visual"]]);
     expect(screen.getByLabelText("Markdown editor")).toHaveAttribute("data-editor-engine", "codemirror");
     expect(container.querySelectorAll(".cm-markra-empty-line")).toHaveLength(1);
   });
@@ -8676,6 +8682,8 @@ describe("Markra workspace", () => {
   });
 
   it("opens document search from the keyboard shortcut", async () => {
+    const track = vi.fn();
+    configureAppRuntime({ ...createDefaultAppRuntime(), analytics: { track, isEnabled: () => true, setEnabled: vi.fn() } });
     const { container } = renderApp();
 
     await expectVisibleMarkdownText("Welcome to Markra");
@@ -8691,6 +8699,8 @@ describe("Markra workspace", () => {
     expect(searchInput).toHaveAttribute("spellcheck", "false");
     expect(screen.getByRole("button", { name: "Case sensitive" })).not.toHaveAttribute("title");
     expect(container.querySelector(".editor-content-slot")).toHaveAttribute("data-document-search-open", "true");
+    fireEvent.change(searchInput, { target: { value: "synthetic query" } });
+    expect(track.mock.calls).toEqual([["search_opened", "document"]]);
   });
 
   it("opens document replace from the native Windows Ctrl+H keyboard shortcut", async () => {

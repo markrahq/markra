@@ -2,6 +2,7 @@ import { invokeNative } from "./invoke";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { confirm, open, save } from "@tauri-apps/plugin-dialog";
 import { debug, fileNameFromPath } from "@markra/shared";
+import { analytics, trackFileExported } from "./analytics";
 import { networkSettingsForNativeRequest } from "./network";
 import { listenNativeEvent } from "./events";
 import type {
@@ -1313,6 +1314,7 @@ export async function saveNativeHtmlFile({
     path: targetPath,
     contents
   });
+  trackFileExported("html");
 
   return {
     path: targetPath,
@@ -1348,6 +1350,7 @@ export async function saveNativeMarkdownBundleFile({
     rootPath,
     suggestedName
   });
+  trackFileExported("markdown");
 
   return {
     path: targetPath,
@@ -1370,6 +1373,7 @@ export async function saveNativePdfFile({
     path: targetPath,
     html: contents
   });
+  trackFileExported("pdf");
 
   return {
     path: targetPath,
@@ -1426,6 +1430,7 @@ export async function saveNativePandocFile({
     pandocPath,
     path: targetPath
   });
+  trackFileExported(format);
 
   return {
     path: targetPath,
@@ -1745,14 +1750,25 @@ export async function uploadNativeS3Image({
   };
 }
 
+async function trackFolderOperation<T>(event: "backup_completed" | "sync_completed", operation: Promise<T>) {
+  try {
+    const result = await operation;
+    analytics.track(event, true);
+    return result;
+  } catch (error) {
+    analytics.track(event, false);
+    throw error;
+  }
+}
+
 export async function backupNativeMarkdownFolder({
   sourcePath,
   targetPath
 }: BackupNativeMarkdownFolderInput): Promise<NativeMarkdownBackupSummary> {
-  return invokeNative<NativeMarkdownBackupResponse>("backup_markdown_folder", {
+  return trackFolderOperation("backup_completed", invokeNative<NativeMarkdownBackupResponse>("backup_markdown_folder", {
     sourcePath,
     targetPath
-  });
+  }));
 }
 
 export async function syncNativeMarkdownFolder({
@@ -1764,7 +1780,7 @@ export async function syncNativeMarkdownFolder({
     throw new Error("Only WebDAV sync is supported.");
   }
 
-  return invokeNative<NativeMarkdownSyncResponse>("sync_webdav_markdown_folder", {
+  return trackFolderOperation("sync_completed", invokeNative<NativeMarkdownSyncResponse>("sync_webdav_markdown_folder", {
     request: await requestWithNetwork({
       password: webdav.password,
       remotePath: webdav.remotePath,
@@ -1772,7 +1788,7 @@ export async function syncNativeMarkdownFolder({
       sourcePath,
       username: webdav.username
     })
-  });
+  }));
 }
 
 export async function watchNativeMarkdownFile(

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { confirm, open, save } from "@tauri-apps/plugin-dialog";
 import { getStoredNetworkSettings } from "@markra/app/settings";
+import { analytics, trackFileExported } from "./analytics";
 import {
   confirmNativeMarkdownFileDelete,
   confirmNativeUnsavedMarkdownDocumentDiscard,
@@ -65,6 +66,8 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn()
 }));
 
+vi.mock("./analytics", () => ({ analytics: { track: vi.fn() }, trackFileExported: vi.fn() }));
+
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn()
 }));
@@ -100,6 +103,8 @@ describe("native file access", () => {
   const onDragDropEvent = vi.fn();
 
   beforeEach(() => {
+    vi.mocked(trackFileExported).mockClear();
+    vi.mocked(analytics.track).mockClear();
     mockedInvoke.mockReset();
     mockedListen.mockReset();
     mockedGetCurrentWindow.mockReset();
@@ -990,6 +995,7 @@ describe("native file access", () => {
       path: "/mock-files/draft.html",
       contents: "<!doctype html><html><body><h1>Draft</h1></body></html>"
     });
+    expect(trackFileExported).toHaveBeenCalledExactlyOnceWith("html");
   });
 
   it("exports markdown and its local resource references through one native command", async () => {
@@ -1029,6 +1035,7 @@ describe("native file access", () => {
       rootPath: "/mock-files/vault",
       suggestedName: "draft.md"
     });
+    expect(trackFileExported).toHaveBeenCalledExactlyOnceWith("markdown");
     expect(mockedSave).not.toHaveBeenCalled();
   });
 
@@ -1077,6 +1084,16 @@ describe("native file access", () => {
     ).resolves.toBeNull();
 
     expect(mockedInvoke).not.toHaveBeenCalled();
+    expect(trackFileExported).not.toHaveBeenCalled();
+  });
+
+  it("does not count a failed export", async () => {
+    mockedSave.mockResolvedValue("/mock-files/draft.pdf");
+    mockedInvoke.mockRejectedValue(new Error("Write failed"));
+
+    await expect(saveNativePdfFile({ suggestedName: "draft.pdf", contents: "<p>Draft</p>" }))
+      .rejects.toThrow("Write failed");
+    expect(trackFileExported).not.toHaveBeenCalled();
   });
 
   it("saves a Markra settings JSON file through the native save dialog", async () => {
@@ -1125,6 +1142,7 @@ describe("native file access", () => {
       path: "/mock-files/draft.pdf",
       html: "<!doctype html><html><body><h1>Draft</h1></body></html>"
     });
+    expect(trackFileExported).toHaveBeenCalledExactlyOnceWith("pdf");
   });
 
   it("does not write a PDF export when the save dialog is canceled", async () => {
@@ -1173,6 +1191,7 @@ describe("native file access", () => {
       pandocPath: "/opt/homebrew/bin/pandoc",
       path: "/mock-files/draft.docx"
     });
+    expect(trackFileExported).toHaveBeenCalledExactlyOnceWith("docx");
   });
 
   it("checks Pandoc availability before opening the native save dialog", async () => {
@@ -1229,6 +1248,7 @@ describe("native file access", () => {
       pandocPath: "",
       suggestedName: "paper.tex"
     });
+    expect(vi.mocked(trackFileExported).mock.calls).toEqual([["epub"], ["latex"]]);
 
     expect(mockedInvoke).toHaveBeenNthCalledWith(1, "check_pandoc_available", {
       pandocPath: ""
@@ -1691,10 +1711,18 @@ describe("native file access", () => {
       skippedFiles: 1
     });
 
+    expect(analytics.track).toHaveBeenCalledExactlyOnceWith("backup_completed", true);
     expect(mockedInvoke).toHaveBeenCalledWith("backup_markdown_folder", {
       sourcePath: mockFolderPath,
       targetPath: "/mock-files/backups"
     });
+  });
+
+  it("counts a failed backup without passing the exception or paths to analytics", async () => {
+    mockedInvoke.mockRejectedValue(new Error("Mock write failure"));
+    await expect(backupNativeMarkdownFolder({ sourcePath: mockFolderPath, targetPath: "/mock-files/backup" }))
+      .rejects.toThrow("Mock write failure");
+    expect(analytics.track).toHaveBeenCalledExactlyOnceWith("backup_completed", false);
   });
 
   it("syncs the selected markdown folder to WebDAV through Tauri", async () => {
@@ -1727,6 +1755,7 @@ describe("native file access", () => {
       uploadedFiles: 1
     });
 
+    expect(analytics.track).toHaveBeenCalledExactlyOnceWith("sync_completed", true);
     expect(mockedInvoke).toHaveBeenCalledWith("sync_webdav_markdown_folder", {
       request: {
         password: "secret",

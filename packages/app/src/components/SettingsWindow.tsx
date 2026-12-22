@@ -228,6 +228,7 @@ export function SettingsWindow() {
         >
           {activeSettingsCategory === "general" ? (
             <GeneralSettings
+              analytics={appRuntime.analytics}
               appVersion={appVersion}
               availableUpdateVersion={updater.availableUpdateVersion}
               fileIgnoreSettings={fileIgnoreSettings}

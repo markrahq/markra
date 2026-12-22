@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
+import { configureAppRuntime, createDefaultAppRuntime, resetAppRuntimeForTests } from "../runtime";
 import { runInlineAiAgent } from "@markra/ai";
 import { runAcpInlineAiAgent } from "../lib/acp-agent";
 import { useAiCommandUi } from "./useAiCommandUi";
@@ -35,6 +36,7 @@ function provider(overrides: Partial<AiProviderConfig> = {}): AiProviderConfig {
 }
 
 describe("useAiCommandUi", () => {
+  afterEach(resetAppRuntimeForTests);
   beforeEach(() => {
     mockedRunInlineAiAgent.mockReset();
     mockedRunAcpInlineAiAgent.mockReset();
@@ -93,6 +95,8 @@ describe("useAiCommandUi", () => {
   });
 
   it("runs the inline agent with editor context and emits a replace result", async () => {
+    const track = vi.fn();
+    configureAppRuntime({ ...createDefaultAppRuntime(), analytics: { track, isEnabled: () => true, setEnabled: vi.fn() } });
     const onAiResult = vi.fn();
     mockedRunInlineAiAgent.mockResolvedValue({ content: "Better draft", finishReason: "stop" });
     const { result } = renderHook(() =>
@@ -114,6 +118,7 @@ describe("useAiCommandUi", () => {
       await result.current.submitPrompt();
     });
 
+    expect(track.mock.calls).toEqual([["ai_edit_used"], ["ai_request_completed", true]]);
     expect(mockedRunInlineAiAgent).toHaveBeenCalledWith(expect.objectContaining({
       documentContent: "# Draft\n\nOriginal draft",
       documentPath: "/vault/README.md",

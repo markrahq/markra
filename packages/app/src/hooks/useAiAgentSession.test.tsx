@@ -125,9 +125,11 @@ describe("useAiAgentSession", () => {
       finishReason: "stop"
     });
     const saved = new Map<string, number[]>();
+    const track = vi.fn();
     const runtime = createDefaultAppRuntime();
     configureAppRuntime({
       ...runtime,
+      analytics: { track, isEnabled: () => true, setEnabled: vi.fn() },
       aiChatAttachments: {
         deleteSession: async () => undefined,
         read: async (input) => saved.get(input.attachmentId) ?? [],
@@ -160,6 +162,7 @@ describe("useAiAgentSession", () => {
     });
 
     expect(saved.get("attachment-1")).toEqual([1, 2, 3]);
+    expect(track.mock.calls).toEqual([["ai_chat_sent"], ["ai_request_completed", true]]);
     expect(mockedRunDocumentAiAgent).toHaveBeenCalledWith(expect.objectContaining({
       images: [{
         dataUrl: "data:image/png;base64,AQID",

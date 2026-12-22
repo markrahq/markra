@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { trackUsage } from "../runtime";
 import { initialMarkdown } from "../constants/initial-markdown";
 import { appLogger } from "../lib/app-logger";
 import {
@@ -898,6 +899,7 @@ export function useMarkdownDocument({
         openFilePaths: []
       });
     }
+    trackUsage("file_created");
     return true;
   }, [createUntitledTabId, documentTabsEnabled, registerWindowRestoreState, setActiveDocument, setActiveTabState, syncActiveDocumentFromEditor]);
 
@@ -1053,7 +1055,7 @@ export function useMarkdownDocument({
 
   const applyNativeMarkdownFile = useCallback(
     (file: NativeMarkdownFile, updateTreeRoot = true, preferredSessionId?: string | null) => {
-      return measureAppPerformance("markdown-document-apply", () => {
+      measureAppPerformance("markdown-document-apply", () => {
         const sessionId = updateTreeRoot
           ? resolveWorkspaceSessionId(preferredSessionId)
           : resolveWorkspaceSessionId(preferredSessionId ?? workspaceSessionIdRef.current);
@@ -1117,6 +1119,7 @@ export function useMarkdownDocument({
         sizeBytes: file.sizeBytes ?? null,
         updateTreeRoot
       });
+      trackUsage("file_opened");
     },
     [documentTabsEnabled, onTreeRootFromFilePath, registerWindowRestoreState, rememberRecentMarkdownFile, resolveWorkspaceSessionId, setActiveDocument, setActiveTabState, syncActiveDocumentFromEditor]
   );
@@ -1262,7 +1265,8 @@ export function useMarkdownDocument({
 
       const sessionId = resolveWorkspaceSessionId();
       clearOpenDocument({ persistWorkspace: false });
-      await onTreeRootFromFolderPath(target.folder.path, target.folder.name, sessionId);
+      const opened = await onTreeRootFromFolderPath(target.folder.path, target.folder.name, sessionId);
+      if (opened) trackUsage("folder_opened");
       return;
     }
 
@@ -1893,7 +1897,8 @@ export function useMarkdownDocument({
 
         const sessionId = resolveWorkspaceSessionId();
         clearOpenDocument({ persistWorkspace: false });
-        await onTreeRootFromFolderPath(target.path, target.name, sessionId);
+        const opened = await onTreeRootFromFolderPath(target.path, target.name, sessionId);
+        if (opened) trackUsage("folder_opened");
         return;
       }
 

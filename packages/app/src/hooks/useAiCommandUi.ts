@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { trackUsage } from "../runtime";
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import {
   chatCompletionStream,
@@ -130,6 +131,7 @@ export function useAiCommandUi(ctx: AiCommandContext) {
     const abortController = runWithAcpAgent ? new AbortController() : null;
     abortControllerRef.current = abortController;
     setStatus("thinking");
+    trackUsage("ai_edit_used");
     try {
       const response = runWithAcpAgent
         ? await runAcpInlineAiAgent({
@@ -190,6 +192,7 @@ export function useAiCommandUi(ctx: AiCommandContext) {
           });
       if (requestIdRef.current !== requestId) return;
 
+      trackUsage("ai_request_completed", Boolean(response.content.trim()));
       if (!response.content.trim()) {
         ctx.onAiResult({ message: message("app.aiEmptyResponse"), type: "error" });
         setStatus("error");
@@ -207,6 +210,7 @@ export function useAiCommandUi(ctx: AiCommandContext) {
       setStatus("suggestion");
     } catch (error) {
       if (requestIdRef.current !== requestId) return;
+      trackUsage("ai_request_completed", false);
       ctx.onAiResult({
         message: error instanceof Error ? error.message : message("app.aiRequestFailed"),
         type: "error"

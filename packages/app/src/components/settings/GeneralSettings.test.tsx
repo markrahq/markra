@@ -4,6 +4,28 @@ import { defaultEditorPreferences } from "../../lib/settings/app-settings";
 import { GeneralSettings } from "./GeneralSettings";
 
 describe("GeneralSettings", () => {
+  it("lets desktop users turn usage statistics off and back on", () => {
+    const analytics = { isEnabled: () => true, setEnabled: vi.fn((enabled: boolean) => enabled), track: vi.fn() };
+    render(<GeneralSettings
+      analytics={analytics}
+      appVersion="0.0.1"
+      language="en"
+      preferences={defaultEditorPreferences}
+      translate={translate}
+      welcomeReset={false}
+      onCheckForUpdates={vi.fn()}
+      onResetWelcomeDocument={vi.fn()}
+      onSelectLanguage={vi.fn()}
+      onUpdatePreferences={vi.fn()}
+    />);
+    const toggle = screen.getByRole("switch", { name: "Share usage statistics" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(toggle);
+    expect(analytics.setEnabled.mock.calls).toEqual([[false], [true]]);
+  });
+
   it("applies global file ignore rules from general settings", () => {
     const onApplyFileIgnoreSettings = vi.fn();
 

@@ -55,6 +55,9 @@ importers:
       '@tauri-apps/plugin-updater':
         specifier: 2.10.1
         version: 2.10.1
+      '@trackdock/desktop':
+        specifier: 0.5.0
+        version: 0.5.0
       katex:
         specifier: 0.16.45
         version: 0.16.45
@@ -2295,6 +2298,9 @@ packages:
         optional: true
       '@types/react-dom':
         optional: true
+
+  '@trackdock/desktop@0.5.0':
+    resolution: {integrity: sha512-bmMXoJs3cjW0hF9CFKVN0Ln/3l57YjuoDlLB/Dkusjn+HkmOCbigqZ33qZk1f6hlOvtttoI4ESSaUb5VwTOUvQ==}
 
   '@trickfilm400/rollup-plugin-off-main-thread@3.0.0-pre1':
     resolution: {integrity: sha512-/67zpWDBLV+oYAEL682s1ktXL0HgqX76f6gaVGkGnVZlBbm1zd0v4Bz8MFF2GGhoX9rvfq3KSQHubFHwa6w6/Q==}
@@ -6600,6 +6606,8 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.7
       '@types/react-dom': 19.2.3(@types/react@19.2.7)
+
+  '@trackdock/desktop@0.5.0': {}
 
   '@trickfilm400/rollup-plugin-off-main-thread@3.0.0-pre1':
     dependencies:

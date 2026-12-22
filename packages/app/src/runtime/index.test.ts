@@ -1,4 +1,4 @@
-import { appLogger, configureAppRuntime, createDefaultAppRuntime, resetAppRuntimeForTests } from "./index";
+import { appLogger, configureAppRuntime, createDefaultAppRuntime, resetAppRuntimeForTests, trackUsage } from "./index";
 
 describe("app runtime logging", () => {
   afterEach(() => {
@@ -29,6 +29,16 @@ describe("app runtime logging", () => {
       level: "info",
       message: "Runtime logging configured"
     }));
+  });
+
+  it("keeps synchronous and asynchronous statistics failures out of application actions", async () => {
+    const track = vi.fn()
+      .mockImplementationOnce(() => { throw new Error("Unavailable"); })
+      .mockRejectedValueOnce(new Error("Offline"));
+    configureAppRuntime({ ...createDefaultAppRuntime(), analytics: { track, isEnabled: () => true, setEnabled: vi.fn() } });
+    await trackUsage("file_saved");
+    await trackUsage("app_error");
+    expect(track).toHaveBeenCalledTimes(2);
   });
 
   it("exposes an unavailable AI chat attachment runtime by default", async () => {

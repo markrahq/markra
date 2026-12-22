@@ -420,8 +420,27 @@ export type AppThemesRuntime = {
   chooseFolder: (options: { title: string; defaultPath?: string }) => Promise<string | null>;
 };
 
+// Keep event arguments closed: no arbitrary text, document objects or error payloads.
+export type UsageEvent =
+  | [name: "file_created" | "file_opened" | "folder_opened" | "file_saved" | "quick_open_used"
+      | "ai_chat_sent" | "ai_edit_used" | "ai_edit_applied" | "image_saved" | "theme_changed"
+      | "settings_opened" | "app_error"]
+  | [name: "editor_mode_changed", mode: "source" | "visual" | "split"]
+  | [name: "view_mode_changed", mode: import("../lib/view-mode").ViewMode]
+  | [name: "search_opened", scope: "document" | "workspace" | "replace"]
+  | [name: "read_only_changed" | "vim_mode_changed" | "typewriter_mode_changed", enabled: boolean]
+  | [name: "ai_request_completed" | "backup_completed" | "sync_completed", success: boolean]
+  | [name: "update_checked", available: boolean];
+
+export type AppAnalytics = {
+  isEnabled: () => boolean;
+  setEnabled: (enabled: boolean) => boolean;
+  track: (...event: UsageEvent) => unknown;
+};
+
 export type AppRuntime = {
   acp: AppAcpRuntime;
+  analytics?: AppAnalytics;
   ai: AppAiRuntime;
   aiChatAttachments: AppAiChatAttachmentRuntime;
   dialog: AppDialogRuntime;
@@ -671,6 +690,14 @@ export function configureAppRuntime(runtime: AppRuntime) {
 
 export function getAppRuntime() {
   return appRuntime;
+}
+
+export async function trackUsage(...event: UsageEvent) {
+  try {
+    await appRuntime.analytics?.track(...event);
+  } catch {
+    // A runtime adapter failure must never change the outcome of the user's action.
+  }
 }
 
 export function resetAppRuntimeForTests() {

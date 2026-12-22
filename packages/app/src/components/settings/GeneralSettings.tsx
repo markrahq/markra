@@ -1,4 +1,6 @@
 import { Languages, RefreshCw, RotateCcw, Terminal, Trash2, Wrench } from "lucide-react";
+import { useState } from "react";
+import type { AppAnalytics } from "../../runtime";
 import { supportedLanguages, type AppLanguage } from "@markra/shared";
 import {
   defaultFileIgnoreSettings,
@@ -128,6 +130,7 @@ function ShellCommandActions({
 }
 
 export function GeneralSettings({
+  analytics,
   appVersion,
   availableUpdateVersion = null,
   fileIgnoreSettings = defaultFileIgnoreSettings,
@@ -147,6 +150,7 @@ export function GeneralSettings({
   updatesEnabled = true,
   welcomeReset
 }: {
+  analytics?: AppAnalytics;
   appVersion: string;
   availableUpdateVersion?: string | null;
   fileIgnoreSettings?: FileIgnoreSettings;
@@ -166,6 +170,7 @@ export function GeneralSettings({
   updatesEnabled?: boolean;
   welcomeReset: boolean;
 }) {
+  const [shareUsage, setShareUsage] = useState(() => analytics?.isEnabled() ?? false);
   const shellCommandEnabled = Boolean(onInstallShellCommand && onRefreshShellCommand && onUninstallShellCommand);
   const availableUpdateMessage = availableUpdateVersion
     ? translate("app.updateAvailable").replace("{version}", availableUpdateVersion)
@@ -317,6 +322,22 @@ export function GeneralSettings({
                 onInstall={onInstallShellCommand!}
                 onRefresh={onRefreshShellCommand!}
                 onUninstall={onUninstallShellCommand!}
+              />
+            }
+          />
+        </SettingsSection>
+      ) : null}
+
+      {analytics ? (
+        <SettingsSection label={translate("settings.sections.privacy")}>
+          <SettingsRow
+            title={translate("settings.analytics.title")}
+            description={translate("settings.analytics.description")}
+            action={
+              <SettingsSwitch
+                checked={shareUsage}
+                label={translate("settings.analytics.title")}
+                onChange={() => setShareUsage(analytics.setEnabled(!shareUsage))}
               />
             }
           />
