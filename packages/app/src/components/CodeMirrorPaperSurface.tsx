@@ -69,6 +69,7 @@ import {
   type MarkdownDocumentLinkFile,
 } from "../lib/document-links";
 import { isLocalAttachmentHref } from "../lib/markdown-link-target";
+import { markdownSummaryDeferredLimitChars, scheduleMarkdownSummaryIdle } from "../lib/markdown-summary";
 import {
   mergeSpellcheckIgnoredWords,
   spellcheckMenuPosition,
@@ -461,21 +462,25 @@ export function CodeMirrorPaperSurface({
 
   useEffect(() => {
     onActiveOutlineIndexChangeRef.current = onActiveOutlineIndexChange;
-    if (!onActiveOutlineIndexChange) return;
+    if (!editorView || !onActiveOutlineIndexChange) return;
 
-    const view = viewRef.current;
-    if (view) {
-      // The document became active without a cursor move, as on a tab switch.
-      headingAnchorsRef.current ??= readCodeMirrorHeadingAnchors(view.state);
+    // Mounting or revealing a tab can leave the selection unchanged.
+    const reportSection = () => {
+      const { state } = editorView;
+      headingAnchorsRef.current ??= readCodeMirrorHeadingAnchors(state);
       onActiveOutlineIndexChange(
-        activeHeadingIndex(headingAnchorsRef.current, view.state.selection.main.head),
+        activeHeadingIndex(headingAnchorsRef.current, state.selection.main.head),
       );
-    }
+    };
+    const deferScan = !headingAnchorsRef.current && editorView.state.doc.length >= markdownSummaryDeferredLimitChars;
+    const cancel = deferScan ? scheduleMarkdownSummaryIdle(reportSection) : undefined;
+    if (!deferScan) reportSection();
 
     return () => {
+      cancel?.();
       onActiveOutlineIndexChange(null);
     };
-  }, [onActiveOutlineIndexChange]);
+  }, [editorView, onActiveOutlineIndexChange]);
 
   useEffect(() => {
     onAddSpellcheckIgnoredWordRef.current = onAddSpellcheckIgnoredWord;

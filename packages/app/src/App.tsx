@@ -74,7 +74,7 @@ import {
   pasteCodeMirrorPlainText,
   readAppClipboardText,
 } from "./lib/plain-text-paste";
-import { useMarkdownDocument, type ActiveDiskFileContentChange } from "./hooks/useMarkdownDocument";
+import { useMarkdownDocument, useMarkdownSummary, type ActiveDiskFileContentChange } from "./hooks/useMarkdownDocument";
 import { useMarkdownFileTree } from "./hooks/useMarkdownFileTree";
 import { useSelectionToolbarAnchorRefresh } from "./hooks/useSelectionToolbarAnchorRefresh";
 import { useSharedEditorHistory } from "./hooks/useSharedEditorHistory";
@@ -116,7 +116,6 @@ import { dismissAppToast, showAppToast } from "./lib/app-toast";
 import { appVersion } from "./lib/app-version";
 import {
   createMarkdownImageSrcResolver,
-  getMarkdownOutline,
   getWordCount,
   parseMarkdownLocalResourceReferences,
   type MarkdownOutlineItem
@@ -3130,10 +3129,8 @@ function WorkspaceApp() {
     () => createMarkdownImageSrcResolver(sideDocumentTab?.path ?? null),
     [sideDocumentTab?.path]
   );
-  const sideOutlineItems = useMemo(
-    () => focusedSideDocumentTabId && sideDocumentTab ? getMarkdownOutline(sideDocumentTab.content) : null,
-    [focusedSideDocumentTabId, sideDocumentTab?.content]
-  );
+  const sideSummary = useMarkdownSummary(sideDocumentOpen ? sideDocumentTab : null, sideDocumentTab?.id ?? null);
+  const sideOutlineItems = focusedSideDocumentTabId ? sideSummary.outlineItems : null;
   const handleSideVisualEditorReady = useCallback((readyEditor: EditorView | null, disposedEditor?: EditorView) => {
     if (readyEditor || sideVisualEditorRef.current === disposedEditor) {
       sideVisualEditorRef.current = readyEditor;
@@ -3144,10 +3141,6 @@ function WorkspaceApp() {
       selectCodeMirrorOutlineItem(sideVisualEditorRef.current, item, index);
     }
   }, []);
-  const sideDocumentWordCount = useMemo(
-    () => sideDocumentTab ? getWordCount(sideDocumentTab.content) : 0,
-    [sideDocumentTab?.content]
-  );
   const documentTabsVisible =
     viewModeChrome.documentTabs &&
     editorPreferences.preferences.showDocumentTabs &&
@@ -5291,7 +5284,7 @@ function WorkspaceApp() {
                             language={appLanguage.language}
                             readOnly={readOnlyMode}
                             showWordCount={viewModeChrome.wordCount && editorPreferences.preferences.showWordCount}
-                            wordCount={sideDocumentWordCount}
+                            wordCount={sideSummary.wordCount}
                           />
                         ) : null}
                         tableColumnWidthMode={editorPreferences.preferences.tableColumnWidthMode}

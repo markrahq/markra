@@ -6538,7 +6538,7 @@ describe("Markra workspace", () => {
       view.dispatch({ selection: EditorSelection.cursor(view.state.doc.toString().indexOf(text)) });
     });
 
-    async function openBothDocuments() {
+    async function openBothDocuments(secondSizeBytes?: number) {
       mockedOpenNativeMarkdownPath.mockResolvedValue({
         kind: "folder",
         folder: { path: mockFolderPath, name: "vault" }
@@ -6550,6 +6550,7 @@ describe("Markra workspace", () => {
       mockedReadNativeMarkdownFile.mockImplementation(async (path) => ({
         content: contents[path] ?? "",
         name: path === firstPath ? "first.md" : "second.md",
+        sizeBytes: path === secondPath ? secondSizeBytes : undefined,
         path
       }));
       const { container } = renderApp();
@@ -6560,7 +6561,6 @@ describe("Markra workspace", () => {
       placeCursor(editorIn(container), "Two");
       fireEvent.click(await screen.findByRole("button", { name: "second.md" }));
       await expectVisibleCodeMirrorText(container, "Second details");
-      placeCursor(editorIn(container), "Three");
 
       return container;
     }
@@ -6578,8 +6578,8 @@ describe("Markra workspace", () => {
       expect(currentSection()).toBe("Second");
     });
 
-    it("follows the focused document in side-by-side mode", async () => {
-      const container = await openBothDocuments();
+    async function openSideBySide(secondSizeBytes?: number) {
+      const container = await openBothDocuments(secondSizeBytes);
       fireEvent.click(screen.getByRole("tab", { name: /first\.md/ }));
       await expectVisibleCodeMirrorText(container, "First details");
       fireEvent.contextMenu(screen.getByRole("tab", { name: /second\.md/ }));
@@ -6587,15 +6587,17 @@ describe("Markra workspace", () => {
 
       const mainPane = container.querySelector(".editor-side-by-side-surface > div:first-child")!;
       const sidePane = container.querySelector(".side-document-pane")!;
-      const mainEditor = editorIn(mainPane);
-      const sideEditor = editorIn(sidePane);
+      return { mainEditor: editorIn(mainPane), sideEditor: editorIn(sidePane) };
+    }
+
+    it("follows the focused document in side-by-side mode", async () => {
+      const { mainEditor, sideEditor } = await openSideBySide();
       placeCursor(mainEditor, "Two");
       const mainCursor = mainEditor.state.selection.main.head;
 
       act(() => sideEditor.focus());
       await waitFor(() => expect(outline()).toHaveTextContent("Second details"));
       expect(outline()).not.toHaveTextContent("First");
-      placeCursor(sideEditor, "Three");
       expect(currentSection()).toBe("Second");
 
       fireEvent.click(within(outline()).getByRole("button", { name: "Second details" }));
@@ -6608,6 +6610,22 @@ describe("Markra workspace", () => {
       expect(outline()).not.toHaveTextContent("Second");
       placeCursor(mainEditor, "Two");
       expect(currentSection()).toBe("First details");
+    });
+
+    it("keeps the previous side outline until a medium document's idle refresh", async () => {
+      const { mainEditor, sideEditor } = await openSideBySide(100_000);
+      act(() => sideEditor.focus());
+      await waitFor(() => expect(outline()).toHaveTextContent("Second details"));
+
+      const from = sideEditor.state.doc.toString().indexOf("Second details");
+      act(() => sideEditor.dispatch({ changes: { from, to: from + "Second".length, insert: "Edited" } }));
+      expect(outline()).toHaveTextContent("Second details");
+      await waitFor(() => expect(outline()).toHaveTextContent("Edited details"));
+
+      act(() => mainEditor.focus());
+      expect(outline()).toHaveTextContent("First details");
+      act(() => sideEditor.focus());
+      expect(outline()).toHaveTextContent("Edited details");
     });
   });
 
