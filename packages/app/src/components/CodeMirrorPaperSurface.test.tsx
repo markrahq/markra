@@ -1011,6 +1011,21 @@ describe("CodeMirrorPaperSurface", () => {
     expect(container.querySelector(".cm-markra-table")?.getAttribute("data-width-mode")).toBe("auto");
   });
 
+  it("defers the first heading scan for a medium document until idle", async () => {
+    const onActiveOutlineIndexChange = vi.fn();
+    render(
+      <CodeMirrorPaperSurface
+        initialContent={"# Synthetic\n\n" + "Example paragraph.\n".repeat(3500)}
+        onActiveOutlineIndexChange={onActiveOutlineIndexChange}
+        onEditorReady={vi.fn()}
+        onMarkdownChange={vi.fn()}
+      />,
+    );
+
+    expect(onActiveOutlineIndexChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(onActiveOutlineIndexChange).toHaveBeenLastCalledWith(0));
+  });
+
   it("reports text selections and the active outline index", () => {
     const onActiveOutlineIndexChange = vi.fn();
     const onEditorReady = vi.fn();

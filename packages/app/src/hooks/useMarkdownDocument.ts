@@ -119,33 +119,69 @@ export type ActiveDiskFileContentChange = {
   source: string;
 };
 
-type MarkdownDocumentSummary = {
-  documentKey: string;
-  outlineItems: MarkdownOutlineItem[];
-  wordCount: number;
-};
-
-const emptyMarkdownDocumentSummary: Omit<MarkdownDocumentSummary, "documentKey"> = {
-  outlineItems: [],
-  wordCount: 0
-};
-
 function isMissingMarkdownFileReadError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   return /(?:cannot find|no longer exists|no such file|not found)/iu.test(message);
 }
 
-type MarkdownDocumentSummaryValue = Omit<MarkdownDocumentSummary, "documentKey">;
-type TabMarkdownSummary = { content: string; revision: number; summary: MarkdownDocumentSummaryValue };
+type MarkdownDocumentSummary = {
+  outlineItems: MarkdownOutlineItem[];
+  wordCount: number;
+};
+type TabMarkdownSummary = { content: string; revision: number; summary: MarkdownDocumentSummary };
 
-function calculateMarkdownDocumentSummary(
-  content: string,
-  detail: Record<string, unknown>
-): MarkdownDocumentSummaryValue {
-  return measureAppPerformance("markdown-summary", () => ({
-    outlineItems: getMarkdownOutline(content),
-    wordCount: getWordCount(content)
-  }), detail);
+const emptyMarkdownDocumentSummary: MarkdownDocumentSummary = {
+  outlineItems: [],
+  wordCount: 0
+};
+
+export function useMarkdownSummary(
+  document: DocumentState | null,
+  tabId: string | null,
+  cache?: Map<string, TabMarkdownSummary>
+): MarkdownDocumentSummary {
+  const [lastSummary, setLastSummary] = useState<(MarkdownDocumentSummary & { documentKey: string }) | null>(null);
+  const { content, name, path, revision, sizeBytes } = document ?? {};
+  const documentKey = `${tabId ?? "no-active-tab"}:${revision}`;
+  const mode = useMemo(() => {
+    if (content === undefined || shouldBlockLargeMarkdownVisual(content, { sizeBytes })) return "blocked";
+    return shouldDeferMarkdownSummary(content, { sizeBytes }) ? "idle" : "immediate";
+  }, [content, sizeBytes]);
+  const cached = tabId ? cache?.get(tabId) : undefined;
+  const summarize = useCallback(() => {
+    if (content === undefined || revision === undefined || mode === "blocked") return emptyMarkdownDocumentSummary;
+    if (cached?.content === content) return cached.summary;
+
+    const summary = measureAppPerformance("markdown-summary", () => ({
+      outlineItems: getMarkdownOutline(content),
+      wordCount: getWordCount(content)
+    }), { chars: content.length, deferred: mode === "idle", name, path, sizeBytes: sizeBytes ?? null });
+    if (tabId) cache?.set(tabId, { content, revision, summary });
+    return summary;
+  }, [cache, cached, content, mode, name, path, revision, sizeBytes, tabId]);
+  const immediate = useMemo(() => mode === "idle" ? null : summarize(), [mode, summarize]);
+
+  useEffect(() => {
+    if (mode !== "idle") return;
+    if (cached && cached.content === content && revision !== undefined) {
+      // Restoring identical Markdown advances the revision without invalidating the summary.
+      cached.revision = revision;
+      return;
+    }
+    let active = true;
+    const cancel = scheduleMarkdownSummaryIdle(() => {
+      if (active) setLastSummary({ documentKey, ...summarize() });
+    });
+    return () => {
+      active = false;
+      cancel();
+    };
+  }, [cached, content, documentKey, mode, revision, summarize]);
+
+  if (immediate) return immediate;
+  // Keep the last completed outline visible during edits, but never across documents.
+  if (cached && (cached.revision === revision || cached.content === content)) return cached.summary;
+  return lastSummary?.documentKey === documentKey ? lastSummary : emptyMarkdownDocumentSummary;
 }
 
 type UseMarkdownDocumentOptions = {
@@ -341,7 +377,6 @@ export function useMarkdownDocument({
   const [workspaceSessionId, setWorkspaceSessionId] = useState<string | null>(null);
   const [nativeOpenedPathsReady, setNativeOpenedPathsReady] = useState(false);
   const [recentFiles, setRecentFiles] = useState<RecentMarkdownFile[]>([]);
-  const [deferredMarkdownSummary, setDeferredMarkdownSummary] = useState<MarkdownDocumentSummary | null>(null);
   const documentRef = useRef(document);
   const tabsRef = useRef(tabs);
   const activeTabIdRef = useRef<string | null>(activeTabId);
@@ -357,80 +392,11 @@ export function useMarkdownDocument({
   const editorSyncStateRef = useRef<EditorSyncState | null>(null);
   if (editorSyncStateRef.current === null) editorSyncStateRef.current = createEditorSyncState();
   const editorSyncState = editorSyncStateRef.current;
-  const largeDocumentSummariesBlocked = useMemo(
-    () => shouldBlockLargeMarkdownVisual(document.content, { sizeBytes: document.sizeBytes }),
-    [document.content, document.sizeBytes]
-  );
-  const markdownSummaryDeferred = useMemo(
-    () =>
-      !largeDocumentSummariesBlocked &&
-      shouldDeferMarkdownSummary(document.content, { sizeBytes: document.sizeBytes }),
-    [document.content, document.sizeBytes, largeDocumentSummariesBlocked]
-  );
-  const markdownSummaryDocumentKey = `${activeTabId ?? "no-active-tab"}:${document.revision}`;
   // Switching back to a tab must not reparse every heading of an unchanged document.
   const tabMarkdownSummariesRef = useRef<Map<string, TabMarkdownSummary> | null>(null);
   if (tabMarkdownSummariesRef.current === null) tabMarkdownSummariesRef.current = new Map();
   const tabMarkdownSummaries = tabMarkdownSummariesRef.current;
-  const cachedTabMarkdownSummary = useCallback((tabId: string | null, content: string) => {
-    const cached = tabId ? tabMarkdownSummaries.get(tabId) : undefined;
-    return cached?.content === content ? cached : null;
-  }, [tabMarkdownSummaries]);
-  const summarizeTabMarkdown = useCallback((
-    tabId: string | null,
-    content: string,
-    revision: number,
-    detail: Record<string, unknown>
-  ) => {
-    const cached = cachedTabMarkdownSummary(tabId, content);
-    if (cached) return cached.summary;
-
-    const summary = calculateMarkdownDocumentSummary(content, detail);
-    if (tabId) tabMarkdownSummaries.set(tabId, { content, revision, summary });
-    return summary;
-  }, [cachedTabMarkdownSummary, tabMarkdownSummaries]);
-  const immediateMarkdownSummary = useMemo(
-    () =>
-      largeDocumentSummariesBlocked || markdownSummaryDeferred
-        ? emptyMarkdownDocumentSummary
-        : summarizeTabMarkdown(activeTabId, document.content, document.revision, {
-          chars: document.content.length,
-          deferred: false,
-          name: document.name,
-          path: document.path,
-          sizeBytes: document.sizeBytes ?? null
-        }),
-    [
-      activeTabId,
-      document.content,
-      document.name,
-      document.path,
-      document.revision,
-      document.sizeBytes,
-      largeDocumentSummariesBlocked,
-      markdownSummaryDeferred,
-      summarizeTabMarkdown
-    ]
-  );
-  // Keep the last completed summary visible while the same document refreshes
-  // in the background; clearing it here makes the outline collapse on every edit.
-  const activeTabMarkdownSummary = activeTabId ? tabMarkdownSummaries.get(activeTabId) : undefined;
-  // Restoring identical Markdown advances the revision without invalidating its summary.
-  const currentDeferredMarkdownSummary =
-    activeTabMarkdownSummary && (
-      activeTabMarkdownSummary.revision === document.revision ||
-      activeTabMarkdownSummary.content === document.content
-    )
-      ? activeTabMarkdownSummary.summary
-      : deferredMarkdownSummary?.documentKey === markdownSummaryDocumentKey
-        ? deferredMarkdownSummary
-        : null;
-  const outlineItems = markdownSummaryDeferred
-    ? currentDeferredMarkdownSummary?.outlineItems ?? emptyMarkdownDocumentSummary.outlineItems
-    : immediateMarkdownSummary.outlineItems;
-  const wordCount = markdownSummaryDeferred
-    ? currentDeferredMarkdownSummary?.wordCount ?? emptyMarkdownDocumentSummary.wordCount
-    : immediateMarkdownSummary.wordCount;
+  const { outlineItems, wordCount } = useMarkdownSummary(document, activeTabId, tabMarkdownSummaries);
 
   useEffect(() => {
     const openTabIds = new Set(tabs.map((tab) => tab.id));
@@ -439,56 +405,6 @@ export function useMarkdownDocument({
     }
   }, [tabMarkdownSummaries, tabs]);
   const watchedMarkdownFilePathsKey = useMemo(() => openFilePathsFromTabs(tabs).join("\n"), [tabs]);
-
-  useEffect(() => {
-    if (!markdownSummaryDeferred) return;
-
-    const cached = cachedTabMarkdownSummary(activeTabId, document.content);
-    if (cached) {
-      // Keep the reused summary visible during the next edit's idle refresh.
-      cached.revision = document.revision;
-      return;
-    }
-
-    let active = true;
-    const summaryContent = document.content;
-    const summaryDocumentKey = markdownSummaryDocumentKey;
-    const summaryTabId = activeTabId;
-    const summaryRevision = document.revision;
-    const cancel = scheduleMarkdownSummaryIdle(() => {
-      if (!active) return;
-
-      const summary = summarizeTabMarkdown(summaryTabId, summaryContent, summaryRevision, {
-        chars: summaryContent.length,
-        deferred: true,
-        name: document.name,
-        path: document.path,
-        sizeBytes: document.sizeBytes ?? null
-      });
-      if (!active) return;
-
-      setDeferredMarkdownSummary({
-        documentKey: summaryDocumentKey,
-        ...summary
-      });
-    });
-
-    return () => {
-      active = false;
-      cancel();
-    };
-  }, [
-    activeTabId,
-    cachedTabMarkdownSummary,
-    document.content,
-    document.name,
-    document.path,
-    document.revision,
-    document.sizeBytes,
-    markdownSummaryDeferred,
-    markdownSummaryDocumentKey,
-    summarizeTabMarkdown
-  ]);
 
   useEffect(() => {
     documentRef.current = document;

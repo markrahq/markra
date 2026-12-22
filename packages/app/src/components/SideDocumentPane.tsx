@@ -8,7 +8,7 @@ import type { MarkdownDocumentLinkFile } from "../lib/document-links";
 import { shouldBlockLargeMarkdownVisual } from "../lib/large-markdown";
 import { LazyMarkdownSourceEditor } from "./LazyMarkdownSourceEditor";
 import { LargeMarkdownNotice } from "./LargeMarkdownNotice";
-import { MarkdownPaper } from "./MarkdownPaper";
+import { MarkdownPaper, type MarkdownPaperProps } from "./MarkdownPaper";
 
 type SideDocumentPaneProps = {
   bodyFontSize: number;
@@ -41,7 +41,9 @@ type SideDocumentPaneProps = {
   tableColumnWidthMode?: TableColumnWidthModePreference;
   typewriterModeEnabled?: boolean;
   vimModeEnabled?: boolean;
+  onActiveOutlineIndexChange?: MarkdownPaperProps["onActiveOutlineIndexChange"];
   onAddSpellcheckIgnoredWord?: (word: string) => unknown;
+  onEditorReady?: MarkdownPaperProps["onEditorReady"];
   onSaveClipboardAttachment?: (attachment: File) => Promise<{ label: string; src: string } | null>;
   workspaceFiles?: MarkdownDocumentLinkFile[];
   wrapCodeBlocks?: boolean;
@@ -86,7 +88,9 @@ export function SideDocumentPane({
   tableColumnWidthMode = "auto",
   typewriterModeEnabled = false,
   vimModeEnabled = false,
+  onActiveOutlineIndexChange,
   onAddSpellcheckIgnoredWord,
+  onEditorReady = ignoreSideEditorReady,
   onSaveClipboardAttachment,
   workspaceFiles,
   wrapCodeBlocks = true,
@@ -142,7 +146,8 @@ export function SideDocumentPane({
           lineHeight={lineHeight}
           markdownShortcuts={markdownShortcuts}
           paragraphSpacingPx={paragraphSpacingPx}
-          onEditorReady={ignoreSideEditorReady}
+          onActiveOutlineIndexChange={onActiveOutlineIndexChange}
+          onEditorReady={onEditorReady}
           onMarkdownChange={onChange}
           onContentWidthChange={onContentWidthChange}
           onContentWidthResizeEnd={onContentWidthResizeEnd}

@@ -156,6 +156,28 @@ function selectionAnchor(view: EditorView): SelectionAnchor | null {
   };
 }
 
+export function selectCodeMirrorOutlineItem(
+  view: EditorView,
+  targetItem: MarkdownOutlineItem,
+  targetIndex: number,
+) {
+  const target = readCodeMirrorHeadingAnchors(view.state)
+    .filter((heading) => heading.title)
+    .find(
+      (heading, index) =>
+        index === targetIndex &&
+        heading.level === targetItem.level &&
+        heading.title === targetItem.title,
+    );
+  if (target) {
+    view.dispatch({
+      effects: EditorView.scrollIntoView(target.from, { y: "start" }),
+      selection: EditorSelection.cursor(target.from),
+    });
+  }
+  view.focus();
+}
+
 export function useCodeMirrorEditorController() {
   const viewRef = useRef<EditorView | null>(null);
   const focusTimerRef = useRef<number | null>(null);
@@ -511,26 +533,9 @@ export function useCodeMirrorEditorController() {
 
   const selectOutlineItem = useCallback(
     (targetItem: MarkdownOutlineItem, targetIndex: number) => {
-      const view = viewRef.current;
-      if (!view) return;
-      const target = readCodeMirrorHeadingAnchors(view.state)
-        .filter((heading) => heading.title)
-        .find(
-          (heading, index) =>
-            index === targetIndex &&
-            heading.level === targetItem.level &&
-            heading.title === targetItem.title,
-        );
-      if (!target) {
-        view.focus();
-        return;
+      if (viewRef.current) {
+        selectCodeMirrorOutlineItem(viewRef.current, targetItem, targetIndex);
       }
-
-      view.dispatch({
-        effects: EditorView.scrollIntoView(target.from, { y: "start" }),
-        selection: EditorSelection.cursor(target.from),
-      });
-      view.focus();
     },
     [],
   );

@@ -21,7 +21,7 @@ const MarkdownPaperSurface = lazy(async () => {
   return { default: module.CodeMirrorPaperSurface };
 });
 
-type MarkdownPaperProps = {
+export type MarkdownPaperProps = {
   autoFocus?: boolean;
   bottomOverlayInset?: number;
   bodyFontSize?: number;
