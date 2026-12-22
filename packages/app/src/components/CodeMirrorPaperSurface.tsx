@@ -6,6 +6,7 @@ import {
   codeMirrorAiPreviewPlugin,
   codeMirrorAiSelectionHoldPlugin,
   codeBlockPreviewPlugin,
+  codeMirrorPlaceholderSelection,
   codeMirrorSearchPlugin,
   codeMirrorSelectionIsInsideFencedCode,
   codeMirrorSpellcheckPlugin,
@@ -674,11 +675,14 @@ export function CodeMirrorPaperSurface({
             if (update.selectionSet || update.docChanged) {
               const selection = update.state.selection.main;
               if (!update.view.composing) {
-                const selectionContext = codeMirrorSelectionIsInsideFencedCode(
-                  update.state,
-                )
-                  ? null
-                  : readCodeMirrorAiSelectionContext(update.view);
+                // Only the command's initial placeholder selection should bypass automatic AI actions.
+                const placeholder = update.transactions.some((transaction) =>
+                  transaction.annotation(codeMirrorPlaceholderSelection),
+                );
+                const selectionContext =
+                  placeholder || codeMirrorSelectionIsInsideFencedCode(update.state)
+                    ? null
+                    : readCodeMirrorAiSelectionContext(update.view);
                 onTextSelectionChangeRef.current?.(
                   selectionContext?.text.trim() ? selectionContext : null,
                 );

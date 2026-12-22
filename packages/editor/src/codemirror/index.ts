@@ -81,6 +81,7 @@ export type {
 } from "./controller.ts";
 export {
   comparableCodeMirrorMarkdown,
+  codeMirrorPlaceholderSelection,
   codeMirrorSelectionIsInsideFencedCode,
   findCodeMirrorSearchMatches,
   insertCodeMirrorMarkdownImage,
