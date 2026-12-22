@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { trackUsage } from "../runtime";
 import {
   appAppearanceModeOptions,
   getStoredCustomThemeCss,
@@ -230,6 +231,12 @@ export function useAppTheme() {
 
   const updateThemePreferences = useCallback((nextPreferences: AppThemePreferences) => {
     const normalizedPreferences = normalizeAppThemePreferences(nextPreferences);
+    if (normalizedPreferences.appearanceMode !== themePreferences.appearanceMode ||
+        normalizedPreferences.lightTheme !== themePreferences.lightTheme ||
+        normalizedPreferences.darkTheme !== themePreferences.darkTheme ||
+        normalizedPreferences.customThemeEnabled !== themePreferences.customThemeEnabled) {
+      trackUsage("theme_changed");
+    }
 
     setThemePreferences(normalizedPreferences);
     liveThemePreferencesReceivedRef.current = true;
@@ -237,7 +244,7 @@ export function useAppTheme() {
     saveStoredThemePreferences(normalizedPreferences)
       .then(() => notifyAppThemeChanged(normalizedPreferences))
       .catch(() => {});
-  }, []);
+  }, [themePreferences]);
 
   const selectAppearanceMode = useCallback((appearanceMode: AppAppearanceMode) => {
     updateThemePreferences({

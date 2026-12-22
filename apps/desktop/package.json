@@ -30,6 +30,7 @@
     "@tauri-apps/plugin-process": "2.3.1",
     "@tauri-apps/plugin-store": "^2.4.3",
     "@tauri-apps/plugin-updater": "2.10.1",
+    "@trackdock/desktop": "0.5.0",
     "katex": "0.16.45",
     "react": "19.2.5",
     "react-dom": "19.2.5"

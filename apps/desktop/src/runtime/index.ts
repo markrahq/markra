@@ -5,6 +5,7 @@ import { load } from "@tauri-apps/plugin-store";
 import { hasTauriRuntime } from "@markra/shared";
 import type { AppRuntime } from "@markra/app/runtime";
 import * as acp from "./tauri/acp";
+import { analytics } from "./tauri/analytics";
 import * as ai from "./tauri/native-ai";
 import * as aiChatAttachments from "./tauri/ai-chat-attachments";
 import * as dialog from "./tauri/dialog";
@@ -47,6 +48,7 @@ function resolveDesktopOsVersion() {
 }
 
 export const desktopRuntime = {
+  analytics: import.meta.env.PROD && hasTauriRuntime() ? analytics : undefined,
   acp: {
     listenAgentMessages: acp.listenNativeAcpAgentMessages,
     startAgent: acp.startNativeAcpAgent,

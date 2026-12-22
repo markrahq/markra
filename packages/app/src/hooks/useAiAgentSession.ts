@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
+import { trackUsage } from "../runtime";
 import {
   applyAgentEventToProcesses,
   cancelAgentProcesses,
@@ -687,6 +688,7 @@ export function useAiAgentSession(ctx: AiAgentSessionContext) {
     };
     setMessages(initialMessages);
 
+    trackUsage("ai_chat_sent");
     try {
       const response = runWithAcpAgent && acpAgentSettings
         ? await runAcpDocumentAgent({
@@ -879,6 +881,7 @@ export function useAiAgentSession(ctx: AiAgentSessionContext) {
           runningRequestsRef.current.delete(runSessionKey);
           cancelPendingAcpPermission({ requestId, sessionKey: runSessionKey });
           if (activeSessionKeyRef.current === runSessionKey) setStatus("idle");
+          trackUsage("ai_request_completed", true);
           await persistCompletedRun(completedRequest);
           if (latestPreparedEditorPreview.current && activeSessionKeyRef.current === runSessionKey) {
             ctx.onAiPreviewReady?.(
@@ -900,6 +903,7 @@ export function useAiAgentSession(ctx: AiAgentSessionContext) {
         runningRequestsRef.current.delete(runSessionKey);
         cancelPendingAcpPermission({ requestId, sessionKey: runSessionKey });
         if (activeSessionKeyRef.current === runSessionKey) setStatus("error");
+        trackUsage("ai_request_completed", false);
         await persistCompletedRun(failedRequest);
         return;
       }
@@ -914,6 +918,7 @@ export function useAiAgentSession(ctx: AiAgentSessionContext) {
       runningRequestsRef.current.delete(runSessionKey);
       cancelPendingAcpPermission({ requestId, sessionKey: runSessionKey });
       if (activeSessionKeyRef.current === runSessionKey) setStatus("idle");
+      trackUsage("ai_request_completed", true);
       await persistCompletedRun(completedRequest);
       if (latestPreparedEditorPreview.current && activeSessionKeyRef.current === runSessionKey) {
         ctx.onAiPreviewReady?.(
@@ -935,6 +940,7 @@ export function useAiAgentSession(ctx: AiAgentSessionContext) {
       runningRequestsRef.current.delete(runSessionKey);
       cancelPendingAcpPermission({ requestId, sessionKey: runSessionKey });
       if (activeSessionKeyRef.current === runSessionKey) setStatus("error");
+      trackUsage("ai_request_completed", false);
       await persistCompletedRun(failedRequest);
     }
   }, [

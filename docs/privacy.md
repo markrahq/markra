@@ -2,7 +2,7 @@
 
 Markra is local-first. You can open, edit, and save Markdown without an account, cloud workspace, or Markra-hosted sync service.
 
-This document explains what stays local and what can leave the device when optional features are configured.
+This document explains what stays local and what can leave the device by default or through optional features.
 
 ## By Default
 
@@ -10,6 +10,7 @@ This document explains what stays local and what can leave the device when optio
 - Desktop settings are stored locally by the Tauri app.
 - Web settings are stored in the browser through IndexedDB.
 - The web editor caches its built application resources for offline use. Its Service Worker does not cache document contents, provider requests, WebDAV responses, or remote images.
+- Desktop release builds share usage statistics by default. Turn them off under **Settings → General → Privacy → Share usage statistics**. Markra remembers this choice across restarts.
 - AI providers, web search, remote image upload, backup, and sync only run when configured or triggered.
 - Markra does not provide an account system or hosted document storage.
 
@@ -29,6 +30,26 @@ Clearing browser site data removes the web app's offline resources, saved file h
 Provider API keys and tokens are saved in local Markra settings. Treat the local user profile and device storage as sensitive. Markra does not claim that these settings are separately encrypted by the app.
 
 Desktop launches with `--user-data-dir` store settings and other persistent app data in the selected directory, including any configured credentials. This supports keeping a profile on removable storage. It does not move Markdown documents or rewrite paths to external files. See [Custom User Data Directory](../README.md#custom-user-data-directory) for launch examples and platform details.
+
+## Desktop Analytics
+
+Usage statistics exclude file names, paths, document contents, images, search terms, AI prompts and replies, model names, credentials and error messages. With sharing enabled, desktop release builds send these events to `https://analytics.trackdock.dev/track` starting with the first launch:
+
+| Activity | Events | Additional data |
+| --- | --- | --- |
+| Main window startup, settings and runtime errors | `app_launch`, `settings_opened`, `app_error` | None |
+| Documents and folders | `file_created`, `file_opened`, `folder_opened`, `file_saved`, `image_saved` | None. `file_saved` covers manual saves. |
+| Successful document export | `file_exported` | Format. Also increments the `exports` counter. |
+| Search and navigation | `search_opened`, `quick_open_used` | Search scope (document, replace or workspace) for `search_opened` |
+| Editor and appearance | `editor_mode_changed`, `view_mode_changed`, `theme_changed` | Selected mode for mode changes |
+| Editor switches | `read_only_changed`, `typewriter_mode_changed`, `vim_mode_changed` | Enabled or disabled |
+| AI actions | `ai_chat_sent`, `ai_edit_used`, `ai_edit_applied` | None |
+| Operation results | `ai_request_completed`, `backup_completed`, `sync_completed` | Success or failure |
+| Manual update checks | `update_checked` | Whether an update is available |
+
+The SDK includes a random installation ID, timestamps, the app version and Tauri runtime. The ID lets Trackdock link events from the same installation. The service can see the connection's IP address. Markra omits cookies and the referring URL.
+
+The WebView stores the preference, installation ID and pending events locally. Each window retries its own queue when active. Turning sharing off stops new reports and removes the local ID and queues for all windows in this profile. It cannot retract requests already sent. The web editor, Quick Look previews and development server do not run this integration.
 
 ## AI Requests
 

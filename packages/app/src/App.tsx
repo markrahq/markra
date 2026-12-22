@@ -213,7 +213,7 @@ import {
 import {
   notifyAppEditorPreferencesChanged
 } from "./lib/settings/settings-events";
-import { getAppRuntime } from "./runtime";
+import { getAppRuntime, trackUsage } from "./runtime";
 import {
   confirmNativeMarkdownFileDelete,
   confirmNativeUnsavedMarkdownDocumentDiscard,
@@ -430,9 +430,11 @@ function useRuntimeErrorDiagnostics(language: AppLanguage) {
 
   useEffect(() => {
     const handleError = (event: ErrorEvent) => {
+      trackUsage("app_error");
       showRuntimeErrorDiagnosticsToast(runtimeErrorFromEvent(event), language);
     };
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      trackUsage("app_error");
       showRuntimeErrorDiagnosticsToast(runtimeErrorFromEvent(event), language);
     };
 
@@ -1705,6 +1707,7 @@ function WorkspaceApp() {
   const handleReadOnlyModeToggle = useCallback(() => {
     const nextReadOnlyMode = !readOnlyMode;
     setReadOnlyMode(nextReadOnlyMode);
+    trackUsage("read_only_changed", nextReadOnlyMode);
 
     if (nextReadOnlyMode) handleAiCommandClose();
   }, [handleAiCommandClose, readOnlyMode]);
@@ -1719,7 +1722,10 @@ function WorkspaceApp() {
 
     editorPreferences.updatePreferences(nextPreferences);
     saveStoredEditorPreferences(nextPreferences)
-      .then(() => notifyAppEditorPreferencesChanged(nextPreferences))
+      .then(() => {
+        trackUsage(preference === "vimModeEnabled" ? "vim_mode_changed" : "typewriter_mode_changed", !previousValue);
+        return notifyAppEditorPreferencesChanged(nextPreferences);
+      })
       .catch(() => {
         editorPreferences.updatePreferences((currentPreferences) => {
           // Do not overwrite state that has already moved past this optimistic value.
@@ -2184,6 +2190,7 @@ function WorkspaceApp() {
       return;
     }
 
+    trackUsage("ai_edit_applied");
     const remainingPreviews = editor.listAiPreviews();
     updateAiResults(remainingPreviews);
     if (remainingPreviews.length === 0) {
@@ -2252,6 +2259,7 @@ function WorkspaceApp() {
       return null;
     }
 
+    trackUsage("image_saved");
     return result.image;
   }, [
     document.path,
@@ -2563,6 +2571,7 @@ function WorkspaceApp() {
   }, [editorPreferences.preferences]);
   const handleViewModeSelect = useCallback((viewMode: ViewMode) => {
     if (viewMode === editorPreferences.preferences.viewMode) return;
+    trackUsage("view_mode_changed", viewMode);
 
     const nextPreferences = {
       ...editorPreferences.preferences,
@@ -2621,6 +2630,7 @@ function WorkspaceApp() {
 
       const file = await createMarkdownTreeFile(fileName, parentPath, contents);
       if (file) {
+        trackUsage("file_created");
         captureActiveDocumentViewState();
         setActiveImageFile(null);
         await openTreeMarkdownFile(file);
@@ -2822,6 +2832,7 @@ function WorkspaceApp() {
     return opened;
   }, [focusEditorInDocumentPane, handleOpenTreeFile, setDocumentOperationTarget]);
   const handleQuickOpenOpen = useCallback(() => {
+    trackUsage("quick_open_used");
     hideGlobalSearch();
     hideDocumentSearch();
     setQuickOpenOpen(true);
@@ -2830,11 +2841,13 @@ function WorkspaceApp() {
     setQuickOpenOpen(false);
   }, []);
   const handleGlobalSearchOpen = useCallback(() => {
+    trackUsage("search_opened", "workspace");
     setQuickOpenOpen(false);
     setGlobalSearchPresentation("dialog");
     openGlobalSearch();
   }, [openGlobalSearch]);
   const handleSidebarWorkspaceSearchOpen = useCallback(() => {
+    trackUsage("search_opened", "workspace");
     setQuickOpenOpen(false);
     setGlobalSearchPresentation("sidebar");
     openGlobalSearch();
@@ -3131,7 +3144,7 @@ function WorkspaceApp() {
     viewModeChrome.aiPanel
   ]);
   const handleOpenSettings = useCallback(() => {
-    openSettingsWindow().catch(() => {});
+    openSettingsWindow().then(() => trackUsage("settings_opened")).catch(() => {});
   }, []);
   const handleOpenBlankEditorWindow = useCallback(() => {
     openBlankEditorWindow().catch(() => {});
@@ -3169,6 +3182,7 @@ function WorkspaceApp() {
     }
     if (!savedFile) return null;
 
+    trackUsage("file_saved");
     dismissAppToast(documentSaveErrorToastId);
     const savedTabId = focusedSideDocumentTabId ?? activeTabId;
     if (savedTabId) persistSideDocumentGroupSavedTabPath(savedTabId, savedFile.path);
@@ -3767,11 +3781,13 @@ function WorkspaceApp() {
       .catch(() => {});
   }, [activeAiSelection]);
   const handleDocumentSearchOpen = useCallback(() => {
+    if (documentSearchAvailable) trackUsage("search_opened", "document");
     openDocumentSearch();
-  }, [openDocumentSearch]);
+  }, [documentSearchAvailable, openDocumentSearch]);
   const handleDocumentReplaceOpen = useCallback(() => {
+    if (documentSearchAvailable) trackUsage("search_opened", "replace");
     openDocumentReplace();
-  }, [openDocumentReplace]);
+  }, [documentSearchAvailable, openDocumentReplace]);
   const handleDocumentSearchClose = useCallback(() => {
     closeDocumentSearch();
   }, [closeDocumentSearch]);
@@ -3911,6 +3927,7 @@ function WorkspaceApp() {
   const handleEditorModeSelect = useCallback((nextMode: EditorMode) => {
     if (!sourceModeAvailable) return;
     if (nextMode === editorMode) return;
+    trackUsage("editor_mode_changed", nextMode);
 
     const selection = captureActiveDocumentViewState();
     // Expanding the active editor into split view keeps the same surface visible;
@@ -3968,7 +3985,7 @@ function WorkspaceApp() {
   }, [handleEditorModeSelect, splitMode]);
   const handleOpenMarkdownFolder = useCallback(async () => {
     captureActiveDocumentViewState();
-    await openMarkdownFolder({
+    const openedFolder = await openMarkdownFolder({
       beforeOpenFolder: () => {
         const canDiscard = confirmCanDiscardCurrentDocument();
         if (typeof canDiscard !== "boolean") {
@@ -3990,6 +4007,7 @@ function WorkspaceApp() {
       },
       pickerTitle: translate("app.openFolder")
     });
+    if (openedFolder) trackUsage("folder_opened");
   }, [captureActiveDocumentViewState, clearOpenDocument, confirmCanDiscardCurrentDocument, openMarkdownFolder, translate]);
   const handleOpenRecentMarkdownFolder = useCallback(async (folder: RecentMarkdownFolder) => {
     captureActiveDocumentViewState();
@@ -3998,6 +4016,7 @@ function WorkspaceApp() {
 
     const openedFolder = await openRecentFolder(folder);
     if (!openedFolder) return;
+    trackUsage("folder_opened");
 
     setActiveImageFile(null);
     clearOpenDocument({ persistWorkspace: false });

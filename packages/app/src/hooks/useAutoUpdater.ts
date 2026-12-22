@@ -1,4 +1,5 @@
 import { createElement, useCallback, useEffect, useRef, useState } from "react";
+import { trackUsage } from "../runtime";
 import { diagnosticErrorMessage, t, type AppLanguage } from "@markra/shared";
 import { UpdateProgressToast } from "../components/UpdateProgressToast";
 import {
@@ -211,6 +212,7 @@ export function useAutoUpdater(language: AppLanguage, enabled = true, options: A
 
     try {
       const update = await checkNativeAppUpdate();
+      trackUsage("update_checked", Boolean(update));
       if (update) {
         logUpdateCheckCompleted(update, false);
         showAvailableUpdate(update, { notify: true });
