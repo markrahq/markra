@@ -3,6 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   imagePreviewPlugin,
+  insertCodeMirrorMarkdownImage,
   liveMarkdown,
   resolveSafeImageSource,
 } from "./index.ts";
@@ -45,6 +46,23 @@ afterEach(() => {
 });
 
 describe("imagePreviewPlugin", () => {
+  it("keeps the inserted image path editable until the cursor leaves it", () => {
+    const view = createView("");
+    insertCodeMirrorMarkdownImage(view);
+    expect(firstLine(view)).toBe("![alt](assets/image.png)");
+
+    for (const text of ["new", ".png"]) {
+      view.dispatch(view.state.replaceSelection(text), { userEvent: "input.type" });
+      expect(firstLine(view)).toBe(view.state.doc.toString());
+    }
+    expect(view.state.doc.toString()).toBe("![alt](new.png)");
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    const reopened = createView(view.state.doc.toString());
+    for (const editor of [view, reopened]) {
+      expect(editor.dom.querySelector(".cm-markra-image")?.getAttribute("src")).toBe("new.png");
+    }
+  });
+
   it("waits for Enter before previewing a newly typed image", () => {
     const view = createView("");
     const markdown = "![a](https://example.test/image.png)";

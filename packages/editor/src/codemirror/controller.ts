@@ -1,5 +1,6 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import {
+  Annotation,
   type ChangeSet,
   EditorSelection,
   EditorState,
@@ -540,6 +541,8 @@ export function insertCodeMirrorMarkdownLink(view: EditorView) {
   return true;
 }
 
+export const codeMirrorPlaceholderSelection = Annotation.define<boolean>();
+
 export function insertCodeMirrorMarkdownImage(view: EditorView) {
   if (view.state.facet(EditorState.readOnly)) return false;
 
@@ -553,6 +556,7 @@ export function insertCodeMirrorMarkdownImage(view: EditorView) {
   const sourceFrom = from + insertedText.lastIndexOf("(") + 1;
 
   view.dispatch({
+    annotations: codeMirrorPlaceholderSelection.of(true),
     changes: { from, insert: insertedText, to },
     scrollIntoView: true,
     selection: EditorSelection.range(sourceFrom, sourceFrom + src.length),

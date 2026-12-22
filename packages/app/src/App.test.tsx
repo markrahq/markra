@@ -7955,22 +7955,30 @@ describe("Markra workspace", () => {
     expect(container.querySelector(".cm-editor .markra-ai-selection-hold")).not.toBeInTheDocument();
   });
 
-  it("inserts the default menu image and renders its preview after leaving the source", async () => {
+  it("selects the menu image path without opening AI and previews it after leaving the source", async () => {
+    mockedGetStoredEditorPreferences.mockResolvedValue(createStoredEditorPreferences({
+      showAiQuickInputOnSelection: true
+    }));
     const { container } = renderApp();
 
     await expectVisibleCodeMirrorText(container, "Welcome to Markra");
     await waitFor(() => expect(mockedInstallNativeApplicationMenu).toHaveBeenCalledTimes(1));
     const menuHandlers = mockedInstallNativeApplicationMenu.mock.calls[0]?.[0] as NativeMenuHandlers;
+    await settleEditorUpdates();
+    const visualView = getVisibleCodeMirrorView(container);
 
     act(() => {
+      visualView.focus();
+      visualView.dispatch({ selection: EditorSelection.cursor(visualView.state.doc.line(2).from) });
       menuHandlers.insertImage?.();
     });
 
-    const visualView = getVisibleCodeMirrorView(container);
     const insertedMarkdown = "![alt](assets/image.png)";
     await waitFor(() => {
       expect(visualView.state.doc.toString()).toContain(insertedMarkdown);
     });
+    await settleEditorUpdates();
+    expect(screen.queryByRole("dialog", { name: "AI writing command" })).not.toBeInTheDocument();
     const imageFrom = visualView.state.doc.toString().indexOf(insertedMarkdown);
     expect(visualView.state.sliceDoc(
       visualView.state.selection.main.from,
@@ -7989,6 +7997,12 @@ describe("Markra workspace", () => {
     });
 
     expect(image).toHaveAttribute("alt", "alt");
+
+    const from = findEditorTextPosition(visualView, "Welcome");
+    act(() => {
+      visualView.dispatch({ selection: EditorSelection.range(from, from + "Welcome".length) });
+    });
+    expect(await screen.findByRole("dialog", { name: "AI writing command" })).toBeInTheDocument();
   });
 
   it("keeps source edits undoable after switching back to visual mode", async () => {

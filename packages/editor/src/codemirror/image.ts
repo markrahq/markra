@@ -78,12 +78,12 @@ const imageTheme = EditorView.baseTheme({
 function imageDetails(
   state: EditorState,
   node: MarkraSyntaxNode,
+  url: MarkraSyntaxNode,
 ): ImageDetails | null {
   const marks = node.getChildren("LinkMark");
-  const url = node.getChild("URL");
   const openingLabel = marks[0];
   const closingLabel = marks[1];
-  if (!url || !openingLabel || !closingLabel) return null;
+  if (!openingLabel || !closingLabel) return null;
 
   const title = node.getChild("LinkTitle");
   return {
@@ -624,7 +624,17 @@ export function imagePreviewPlugin(options: ImagePreviewPluginOptions = {}) {
           const endLine = context.state.doc.lineAt(context.node.to).number;
           if (startLine !== endLine) return true;
 
-          const details = imageDetails(context.state, context.node);
+          const url = context.node.getChild("URL");
+          if (!url) return true;
+          // A replacement widget cannot preserve a native selection inside the image path.
+          if (
+            !context.state.readOnly &&
+            context.state.selection.ranges.some(
+              ({ anchor }) => anchor >= url.from && anchor <= url.to,
+            )
+          ) return false;
+
+          const details = imageDetails(context.state, context.node, url);
           if (!details) return true;
           const source = resolveImageSource(
             context.view,
