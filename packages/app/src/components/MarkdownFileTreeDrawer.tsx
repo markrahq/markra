@@ -106,6 +106,8 @@ import {
   expandedFolderPathsForFileTreeTarget,
   expandedFolderPathsForFileTreePath,
   fallbackFileTreeViewportHeight,
+  fileTreeNavigationIndex,
+  fileTreeNodeKey,
   fileTreeRowHeight,
   fileTreeRowIndentClass,
   fileTreeRowIndentStyle,
@@ -127,6 +129,7 @@ import {
   type FolderNode,
   type TreeNode
 } from "./file-tree/file-tree-model";
+import { useFileTreeFocus } from "./file-tree/useFileTreeFocus";
 import {
   buildOutlineRenderItems,
   visibleOutlineRenderItems
@@ -149,6 +152,7 @@ type MarkdownFileTreeDrawerProps = {
   fileTreeSort?: FileTreeSort;
   fileTreeAssetsVisible?: boolean;
   files: NativeMarkdownFolderFile[];
+  focusRequestId?: number;
   language?: AppLanguage;
   linkIndex?: WorkspaceLinkIndex | null;
   linkIndexLoading?: boolean;
@@ -472,6 +476,7 @@ export function MarkdownFileTreeDrawer({
   fileTreeSort: controlledFileTreeSort,
   fileTreeAssetsVisible: controlledFileTreeAssetsVisible,
   files,
+  focusRequestId = 0,
   language = "en",
   linkIndex = null,
   linkIndexLoading = false,
@@ -547,6 +552,8 @@ export function MarkdownFileTreeDrawer({
   const [searchQuery, setSearchQuery] = useState("");
   const [localRecentFoldersOpen, setLocalRecentFoldersOpen] = useState(true);
   const [fileTreeListOpen, setFileTreeListOpen] = useState(true);
+  const [pendingSidebarFocus, setPendingSidebarFocus] = useState(false);
+  const lastFocusRequestIdRef = useRef(0);
   const [outlineOpen, setOutlineOpen] = useState(true);
   const [localDocumentLinksOpen, setLocalDocumentLinksOpen] = useState(true);
   const [outlineHeightPercent, setOutlineHeightPercent] = useState(defaultOutlineHeightPercent);
@@ -661,15 +668,6 @@ export function MarkdownFileTreeDrawer({
     (index: number) => visibleFileTreeRows[index]?.key ?? index,
     [visibleFileTreeRows]
   );
-  const virtualFileTreeRows = useMemo(
-    () => virtualFileTreeRowsForOffset(
-      visibleFileTreeRows,
-      getFileTreeRowKey,
-      fileTreeScrollOffset,
-      fileTreeViewportHeight
-    ),
-    [fileTreeScrollOffset, fileTreeViewportHeight, getFileTreeRowKey, visibleFileTreeRows]
-  );
   const virtualFileTreeHeight = visibleFileTreeRows.length * fileTreeRowHeight;
   const visibleFileTreeFilePaths = useMemo(
     () => visibleFileTreeRows.flatMap((row) =>
@@ -738,6 +736,39 @@ export function MarkdownFileTreeDrawer({
     cancelFileTreeAnimationFrame(fileTreeScrollAnimationFrameRef.current);
     fileTreeScrollAnimationFrameRef.current = null;
   }, []);
+  const scrollFileTreeRowIntoView = useCallback((rowIndex: number) => {
+    const scrollElement = fileTreeScrollNodeRef.current;
+    if (!scrollElement) return;
+
+    const rowTop = rowIndex * fileTreeRowHeight;
+    const rowBottom = rowTop + fileTreeRowHeight;
+    const viewportHeight = scrollElement.clientHeight || fileTreeViewportHeight;
+    if (rowTop < scrollElement.scrollTop) {
+      scrollElement.scrollTop = rowTop;
+    } else if (rowBottom > scrollElement.scrollTop + viewportHeight) {
+      scrollElement.scrollTop = rowBottom - viewportHeight;
+    }
+
+    cancelPendingFileTreeScrollFrame();
+    pendingFileTreeScrollOffsetRef.current = scrollElement.scrollTop;
+    setFileTreeScrollOffset(scrollElement.scrollTop);
+  }, [cancelPendingFileTreeScrollFrame, fileTreeViewportHeight]);
+  const { defaultIndex, focusRow, setFocusedKey, tabStopIndex } = useFileTreeFocus(
+    visibleFileTreeRows,
+    currentPath,
+    fileTreeScrollNodeRef,
+    virtualFileTreeEnabled ? scrollFileTreeRowIntoView : undefined
+  );
+  const virtualFileTreeRows = useMemo(
+    () => virtualFileTreeRowsForOffset(
+      visibleFileTreeRows,
+      getFileTreeRowKey,
+      fileTreeScrollOffset,
+      fileTreeViewportHeight,
+      tabStopIndex
+    ),
+    [fileTreeScrollOffset, fileTreeViewportHeight, getFileTreeRowKey, tabStopIndex, visibleFileTreeRows]
+  );
   const handleFileTreeScroll = useCallback((event: ReactUIEvent<HTMLDivElement>) => {
     pendingFileTreeScrollOffsetRef.current = Math.max(0, event.currentTarget.scrollTop);
     scheduleFileTreeScrollOffset();
@@ -1154,6 +1185,27 @@ export function MarkdownFileTreeDrawer({
     }
   }, [open, revealFileTreePath, revealPathRequest]);
 
+  useLayoutEffect(() => {
+    if (!open || !filePanelAvailable || lastFocusRequestIdRef.current === focusRequestId) return;
+
+    lastFocusRequestIdRef.current = focusRequestId;
+    setActiveSidebarPanel("files");
+    setFileTreeListOpen(true);
+    if (currentPath) revealFileTreePath(currentPath);
+    setPendingSidebarFocus(true);
+  }, [currentPath, filePanelAvailable, focusRequestId, open, revealFileTreePath]);
+
+  useLayoutEffect(() => {
+    if (!pendingSidebarFocus || !filePanelVisible || !open) return;
+
+    setPendingSidebarFocus(false);
+    if (defaultIndex >= 0) {
+      focusRow(defaultIndex);
+    } else {
+      fileTreeScrollNodeRef.current?.querySelector<HTMLElement>('[role="tree"]')?.focus();
+    }
+  }, [defaultIndex, filePanelVisible, focusRow, open, pendingSidebarFocus]);
+
   useEffect(() => {
     const openedFromClosed = open && !fileTreeWasOpenRef.current;
     fileTreeWasOpenRef.current = open;
@@ -1239,24 +1291,7 @@ export function MarkdownFileTreeDrawer({
     );
     if (rowIndex < 0) return;
 
-    const scrollElement = fileTreeScrollNodeRef.current;
-    if (scrollElement) {
-      const rowTop = rowIndex * fileTreeRowHeight;
-      const rowBottom = rowTop + fileTreeRowHeight;
-      const viewportHeight = scrollElement.clientHeight || fileTreeViewportHeight;
-      const viewportTop = scrollElement.scrollTop;
-      const viewportBottom = viewportTop + viewportHeight;
-
-      if (rowTop < viewportTop) {
-        scrollElement.scrollTop = rowTop;
-      } else if (rowBottom > viewportBottom) {
-        scrollElement.scrollTop = Math.max(0, rowBottom - viewportHeight);
-      }
-
-      cancelPendingFileTreeScrollFrame();
-      pendingFileTreeScrollOffsetRef.current = scrollElement.scrollTop;
-      setFileTreeScrollOffset(scrollElement.scrollTop);
-    }
+    scrollFileTreeRowIntoView(rowIndex);
 
     if (!virtualFileTreeEnabled) {
       const activeFileTreeRow =
@@ -1271,9 +1306,8 @@ export function MarkdownFileTreeDrawer({
     setPendingRevealPath(null);
   }, [
     filePanelVisible,
-    fileTreeViewportHeight,
-    cancelPendingFileTreeScrollFrame,
     pendingRevealPath,
+    scrollFileTreeRowIntoView,
     virtualFileTreeEnabled,
     visibleFileTreeRows
   ]);
@@ -1569,7 +1603,7 @@ export function MarkdownFileTreeDrawer({
   };
 
   const handleFileTreeRowDeleteKey = (
-    event: ReactKeyboardEvent<HTMLButtonElement>,
+    event: ReactKeyboardEvent<HTMLElement>,
     targetFile: NativeMarkdownFolderFile
   ) => {
     const deleteKey = event.key === "Delete";
@@ -2174,13 +2208,10 @@ export function MarkdownFileTreeDrawer({
                 data-ai-workspace-folder-path={folderFile.path}
                 data-ai-workspace-folder-relative-path={node.relativePath}
                 onContextMenu={(event) => openContextMenu(event, folderFile, node.path)}
-                onClick={() => {
-                  finishFileTreeInputsBeforeRowNavigation();
-                  setSelectedCreateParentPath(normalizeTreeCreateParentPath(node.path));
-                  toggleFolder(node.relativePath);
-                }}
+                onClick={() => activateFolderRow(node)}
                 {...dragSource.attributes}
                 {...dragSource.listeners}
+                tabIndex={-1}
                 onKeyDown={(event) => handleFileTreeRowDeleteKey(event, folderFile)}
               >
                 {expanded ? (
@@ -2204,6 +2235,18 @@ export function MarkdownFileTreeDrawer({
     );
   };
 
+  const activateFolderRow = (node: FolderNode) => {
+    finishFileTreeInputsBeforeRowNavigation();
+    setSelectedCreateParentPath(normalizeTreeCreateParentPath(node.path));
+    toggleFolder(node.relativePath);
+  };
+  const activateFileRow = (file: NativeMarkdownFolderFile) => {
+    finishFileTreeInputsBeforeRowNavigation();
+    setSelectedCreateParentPath(null);
+    clearFileTreeSelection();
+    setFileTreeSelectionAnchorPath(file.path);
+    onOpenFile(file);
+  };
   const handleFileRowClick = (
     event: ReactMouseEvent<HTMLButtonElement>,
     file: NativeMarkdownFolderFile
@@ -2211,16 +2254,13 @@ export function MarkdownFileTreeDrawer({
     const additiveSelection = event.metaKey || event.ctrlKey;
     const rangeSelection = event.shiftKey;
 
-    finishFileTreeInputsBeforeRowNavigation();
-    setSelectedCreateParentPath(null);
-
     if (!additiveSelection && !rangeSelection) {
-      clearFileTreeSelection();
-      setFileTreeSelectionAnchorPath(file.path);
-      onOpenFile(file);
+      activateFileRow(file);
       return;
     }
 
+    finishFileTreeInputsBeforeRowNavigation();
+    setSelectedCreateParentPath(null);
     event.preventDefault();
     event.stopPropagation();
 
@@ -2369,6 +2409,7 @@ export function MarkdownFileTreeDrawer({
             onClick={(event) => handleFileRowClick(event, node.file)}
             {...dragSource.attributes}
             {...dragSource.listeners}
+            tabIndex={-1}
             draggable={asset}
             onDragStart={(event) => handleFileRowDragStart(event, node.file)}
             onKeyDown={(event) => handleFileTreeRowDeleteKey(event, node.file)}
@@ -2397,6 +2438,63 @@ export function MarkdownFileTreeDrawer({
     return renderFileRowContent(row.node, row.depth, mode);
   };
 
+  const fileTreeItemClass = "focus-visible:outline-none [&:focus-visible>button]:bg-(--bg-hover) [&:focus-visible>button]:text-(--text-heading) [&:focus-visible>button]:outline-2 [&:focus-visible>button]:-outline-offset-2 [&:focus-visible>button]:outline-(--accent)";
+  const fileTreeItemProps = (node: TreeNode, depth: number, expanded?: boolean) => {
+    const key = fileTreeNodeKey(node);
+    const file = node.type === "folder" ? folderNodeAsFile(node) : node.file;
+    return {
+      role: "treeitem",
+      "aria-label": node.type === "folder" ? node.name : node.relativePath,
+      "aria-level": depth + 1,
+      "aria-expanded": node.type === "folder" && node.children.length > 0 ? expanded : undefined,
+      "aria-selected": fileTreePathSelected(file.path),
+      "aria-current": node.type === "file" && sameNativePath(file.path, currentPath) ? "page" as const : undefined,
+      "data-file-tree-node": key,
+      tabIndex: visibleFileTreeRows[tabStopIndex]?.key === key ? 0 : -1,
+      onContextMenu: (event: ReactMouseEvent<HTMLLIElement>) => {
+        if (event.target === event.currentTarget) openContextMenu(event, file, node.type === "folder" ? node.path : null);
+      }
+    };
+  };
+  const handleTreeNavigationKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || !(event.target instanceof HTMLElement)) return;
+
+    const element = event.target.closest<HTMLElement>("[data-file-tree-node]");
+    if (!element || (event.target !== element && !(event.target instanceof HTMLButtonElement))) return;
+    const index = visibleFileTreeRows.findIndex((row) => row.key === element.dataset.fileTreeNode);
+    const row = visibleFileTreeRows[index];
+    if (row?.type !== "node") return;
+
+    const { node } = row;
+    handleFileTreeRowDeleteKey(event, node.type === "folder" ? folderNodeAsFile(node) : node.file);
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === "Enter" && event.target === element) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (node.type === "folder") {
+        focusRow(index, { afterRender: true });
+        activateFolderRow(node);
+      } else {
+        activateFileRow(node.file);
+      }
+      return;
+    }
+
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    if (node.type === "folder" && (
+      (event.key === "ArrowRight" && !row.expanded) ||
+      (event.key === "ArrowLeft" && row.expanded && !searchQuery.trim())
+    )) {
+      if (node.children.length > 0) {
+        focusRow(index, { afterRender: true });
+        activateFolderRow(node);
+      }
+      return;
+    }
+    focusRow(fileTreeNavigationIndex(visibleFileTreeRows, index, event.key));
+  };
+
   const renderNodes = (
     nodes: TreeNode[],
     depth = 0,
@@ -2418,7 +2516,7 @@ export function MarkdownFileTreeDrawer({
             const expanded = folderExpandedForRender(node, depth);
 
             return (
-              <li key={node.relativePath}>
+              <li key={node.relativePath} className={fileTreeItemClass} {...fileTreeItemProps(node, depth, expanded)}>
                 {renderFolderRowContent(node, depth, expanded, "nested")}
                 {expanded ? renderNodes(node.children, depth + 1, `${node.name} children`, node.path) : null}
               </li>
@@ -2426,7 +2524,7 @@ export function MarkdownFileTreeDrawer({
           }
 
           return (
-            <li key={node.file.path}>
+            <li key={node.file.path} className={fileTreeItemClass} {...fileTreeItemProps(node, depth)}>
               {renderFileRowContent(node, depth, "nested")}
             </li>
           );
@@ -2461,9 +2559,10 @@ export function MarkdownFileTreeDrawer({
 
         return (
           <li
-            className="absolute left-0 top-0 w-full"
+            className={`absolute left-0 top-0 w-full ${fileTreeItemClass}`}
             data-index={virtualRow.index}
             key={virtualRow.key}
+            {...(row.type === "node" ? fileTreeItemProps(row.node, row.depth, row.expanded) : {})}
             style={{
               height: `${virtualRow.size}px`,
               transform: `translateY(${virtualRow.start}px)`
@@ -3074,13 +3173,18 @@ export function MarkdownFileTreeDrawer({
                           ref={combineNodeRefs<HTMLDivElement>(rootDropTarget.setNodeRef, setFileTreeScrollRef)}
                           className={`file-tree-scroll min-h-0 flex-1 overflow-y-auto overscroll-none pb-4 ${dragOverTargetPath === dragTargetKey(null) ? fileTreeDropTargetClassName : ""}`}
                           onScroll={handleFileTreeScroll}
+                          onKeyDown={handleTreeNavigationKey}
+                          onFocus={(event) => {
+                            const key = event.target.closest<HTMLElement>("[data-file-tree-node]")?.dataset.fileTreeNode;
+                            if (key) setFocusedKey(key);
+                          }}
                           onMouseDown={cancelFileTreeInputsFromBlankArea}
                           onContextMenu={(event) => openContextMenu(event)}
                         >
                           {tree.length > 0 || creatingFile || creatingFolder ? (
                             virtualFileTreeEnabled ? renderVirtualFileTreeRows() : renderNodes(tree)
                           ) : (
-                            <div className="min-h-full" role="tree" aria-label={label("app.markdownFiles")}>
+                            <div className="min-h-full" role="tree" aria-label={label("app.markdownFiles")} tabIndex={0}>
                               <p className="m-0 px-4 py-3 text-[12px] text-(--text-secondary)">
                                 {label("app.noMarkdownFiles")}
                               </p>

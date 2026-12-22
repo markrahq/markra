@@ -1500,6 +1500,92 @@ describe("MarkdownFileTreeDrawer", () => {
     expect(openFile).toHaveBeenCalledWith(markdownFiles[2]);
   });
 
+  it("browses expanded folders through a single tree tab stop", () => {
+    const openFile = vi.fn();
+    render(
+      <MarkdownFileTreeDrawer
+        currentPath={null}
+        files={[
+          { kind: "folder", name: "drafts", path: "/example/drafts", relativePath: "drafts" },
+          { name: "draft.md", path: "/example/drafts/draft.md", relativePath: "drafts/draft.md" },
+          { name: "index.md", path: "/example/index.md", relativePath: "index.md" }
+        ]}
+        open
+        outlineItems={[]}
+        rootName="Example"
+        rootPath="/example"
+        onOpenFile={openFile}
+        onSelectOutlineItem={() => {}}
+      />
+    );
+
+    const tree = screen.getByRole("tree", { name: "Markdown files" });
+    const folder = within(tree).getByRole("treeitem", { name: "drafts" });
+    const last = within(tree).getByRole("treeitem", { name: "index.md" });
+    expect(tree.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    expect(folder.tabIndex).toBe(0);
+    act(() => folder.focus());
+
+    fireEvent.keyDown(folder, { key: "ArrowRight" });
+    expect(folder).toHaveAttribute("aria-expanded", "true");
+    expect(folder).toHaveFocus();
+    fireEvent.keyDown(folder, { key: "ArrowRight" });
+    const child = within(tree).getByRole("treeitem", { name: "drafts/draft.md" });
+    expect(child).toHaveFocus();
+    expect(tree.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    expect(openFile).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(child, { key: "Enter" });
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ path: "/example/drafts/draft.md" }));
+    fireEvent.keyDown(child, { key: "ArrowLeft" });
+    expect(folder).toHaveFocus();
+    fireEvent.keyDown(folder, { key: "ArrowLeft" });
+    expect(folder).toHaveAttribute("aria-expanded", "false");
+    fireEvent.keyDown(folder, { key: "ArrowDown" });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(last, { key: "Home" });
+    expect(folder).toHaveFocus();
+    fireEvent.keyDown(folder, { key: "End" });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(last, { key: "ArrowUp" });
+    expect(folder).toHaveFocus();
+  });
+
+  it("focuses an offscreen file when navigating a virtualized tree", async () => {
+    const files = Array.from({ length: 220 }, (_, index) => ({
+      name: `note-${index}.md`,
+      path: `/example/drafts/note-${index}.md`,
+      relativePath: `drafts/note-${index}.md`
+    }));
+    const { container } = render(
+      <MarkdownFileTreeDrawer
+        currentPath={null}
+        files={[{ kind: "folder", name: "drafts", path: "/example/drafts", relativePath: "drafts" }, ...files]}
+        open
+        outlineItems={[]}
+        rootName="Example"
+        rootPath="/example"
+        onOpenFile={() => {}}
+        onSelectOutlineItem={() => {}}
+      />
+    );
+
+    const folder = () => screen.getByRole("treeitem", { name: "drafts" });
+    act(() => folder().focus());
+    fireEvent.keyDown(folder(), { key: "ArrowRight" });
+    expect(folder()).toHaveFocus();
+    expect(screen.queryByRole("treeitem", { name: "drafts/note-219.md" })).not.toBeInTheDocument();
+    fireEvent.keyDown(folder(), { key: "End" });
+    const last = await screen.findByRole("treeitem", { name: "drafts/note-219.md" });
+    expect(last).toHaveFocus();
+    expect(container.querySelector(".file-tree-scroll")?.scrollTop).toBeGreaterThan(0);
+    fireEvent.keyDown(last, { key: "Home" });
+    expect(folder()).toHaveFocus();
+    fireEvent.keyDown(folder(), { key: "ArrowLeft" });
+    expect(folder()).toHaveFocus();
+    expect(folder()).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("supports modifier-based multi-selection in the visible file tree", () => {
     const openFile = vi.fn();
     const { container } = render(

@@ -19,6 +19,10 @@ export type FileNode = {
 };
 
 export type TreeNode = FolderNode | FileNode;
+
+export function fileTreeNodeKey(node: TreeNode) {
+  return node.type === "folder" ? `folder:${node.relativePath}` : `file:${node.file.path}`;
+}
 export type FileTreeSortKey = "createdAt" | "modifiedAt" | "name";
 export type FileTreeSortDirection = "ascending" | "descending";
 export type FileTreeSort = {
@@ -419,7 +423,7 @@ export function buildVisibleFileTreeRows(
       rows.push({
         depth,
         expanded,
-        key: `folder:${node.relativePath}`,
+        key: fileTreeNodeKey(node),
         node,
         type: "node"
       });
@@ -442,7 +446,7 @@ export function buildVisibleFileTreeRows(
 
     rows.push({
       depth,
-      key: `file:${node.file.path}`,
+      key: fileTreeNodeKey(node),
       node,
       type: "node"
     });
@@ -455,7 +459,8 @@ export function virtualFileTreeRowsForOffset(
   rows: readonly FileTreeRenderItem[],
   getFileTreeRowKey: (index: number) => string | number,
   scrollOffset: number,
-  viewportHeight: number
+  viewportHeight: number,
+  tabStopIndex = -1
 ) {
   const visibleRowCount = Math.ceil(viewportHeight / fileTreeRowHeight);
   const renderedRowCount = visibleRowCount + fileTreeVirtualOverscanCount * 2;
@@ -464,17 +469,45 @@ export function virtualFileTreeRowsForOffset(
   const startIndex = Math.min(rawStartIndex, maxStartIndex);
   const endIndex = Math.min(rows.length, startIndex + renderedRowCount);
   const virtualRows: VirtualFileTreeRow[] = [];
-
-  for (let index = startIndex; index < endIndex; index += 1) {
+  const addRow = (index: number) => {
     virtualRows.push({
       index,
       key: getFileTreeRowKey(index),
       size: fileTreeRowHeight,
       start: index * fileTreeRowHeight
     });
+  };
+
+  // Keep the tree's single Tab stop mounted when the viewport scrolls away from it.
+  if (tabStopIndex >= 0 && tabStopIndex < startIndex) addRow(tabStopIndex);
+  for (let index = startIndex; index < endIndex; index += 1) {
+    addRow(index);
   }
+  if (tabStopIndex >= endIndex && tabStopIndex < rows.length) addRow(tabStopIndex);
 
   return virtualRows;
+}
+
+export function fileTreeNavigationIndex(rows: readonly FileTreeRenderItem[], index: number, key: string) {
+  const depth = rows[index]?.depth;
+  switch (key) {
+    case "Home":
+      return rows.findIndex((row) => row.type === "node");
+    case "End":
+      return rows.findLastIndex((row) => row.type === "node");
+    case "ArrowUp":
+      return rows.findLastIndex((row, rowIndex) => rowIndex < index && row.type === "node");
+    case "ArrowDown":
+      return rows.findIndex((row, rowIndex) => rowIndex > index && row.type === "node");
+    case "ArrowLeft":
+      return rows.findLastIndex((row, rowIndex) => rowIndex < index && row.type === "node" && row.depth === depth - 1);
+    case "ArrowRight": {
+      const nextIndex = rows.findIndex((row, rowIndex) => rowIndex > index && row.type === "node");
+      return nextIndex >= 0 && rows[nextIndex]?.depth === depth + 1 ? nextIndex : -1;
+    }
+    default:
+      return -1;
+  }
 }
 
 export function fileTreeRowIndentStyle(depth: number, mode: FileTreeRowRenderMode) {

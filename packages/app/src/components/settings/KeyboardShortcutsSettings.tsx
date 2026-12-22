@@ -23,6 +23,8 @@ const markdownShortcutLabelKeys: Record<MarkdownShortcutAction, I18nKey> = {
   bold: "menu.bold",
   bulletList: "menu.bulletList",
   codeBlock: "menu.codeBlock",
+  focusEditor: "app.focusEditor",
+  focusFileSidebar: "app.focusFileSidebar",
   heading1: "menu.heading1",
   heading2: "menu.heading2",
   heading3: "menu.heading3",
@@ -30,11 +32,13 @@ const markdownShortcutLabelKeys: Record<MarkdownShortcutAction, I18nKey> = {
   inlineCode: "menu.inlineCode",
   italic: "menu.italic",
   link: "menu.link",
+  nextTab: "app.nextTab",
   openQuickOpen: "app.quickOpen",
   openSpellcheckSuggestions: "editor.spellcheckSuggestions",
   orderedList: "menu.orderedList",
   pastePlainText: "menu.pastePlainText",
   paragraph: "menu.paragraph",
+  previousTab: "app.previousTab",
   quote: "menu.quote",
   syncNow: "settings.sync.run",
   strikethrough: "menu.strikethrough",
@@ -50,6 +54,13 @@ const markdownShortcutLabelKeys: Record<MarkdownShortcutAction, I18nKey> = {
   toggleVimMode: "settings.editor.vimMode"
 };
 
+const shortcutKeyLabels: Record<string, string> = {
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑"
+};
+
 const keyboardShortcutSections: Array<{
   labelKey: I18nKey;
   actions: MarkdownShortcutAction[];
@@ -58,6 +69,10 @@ const keyboardShortcutSections: Array<{
     labelKey: "settings.editor.shortcutsGroupApp",
     actions: [
       "openQuickOpen",
+      "nextTab",
+      "previousTab",
+      "focusFileSidebar",
+      "focusEditor",
       "syncNow",
       "toggleMarkdownFiles",
       "toggleDocumentHistory",
@@ -152,20 +167,23 @@ function formatShortcutForPlatform(shortcut: string, platform: DesktopPlatform) 
   const parsed = parseMarkdownShortcut(shortcut);
   if (!parsed) return shortcut;
 
+  const key = shortcutKeyLabels[parsed.key] ?? parsed.key;
+
   if (platform === "macos") {
     return [
       parsed.mod ? "⌘" : null,
+      parsed.ctrl ? "⌃" : null,
       parsed.shift ? "⇧" : null,
       parsed.alt ? "⌥" : null,
-      parsed.key
+      key
     ].filter((part): part is string => Boolean(part)).join("+");
   }
 
   return [
-    parsed.mod ? "Ctrl" : null,
+    parsed.mod || parsed.ctrl ? "Ctrl" : null,
     parsed.shift ? "Shift" : null,
     parsed.alt ? "Alt" : null,
-    parsed.key
+    key
   ].filter((part): part is string => Boolean(part)).join("+");
 }
 
@@ -302,7 +320,8 @@ export function KeyboardShortcutsSettings({
         ...preferences,
         markdownShortcuts: nextShortcuts
       });
-      if (!parseMarkdownShortcut(nextShortcut)?.mod) {
+      const parsed = parseMarkdownShortcut(nextShortcut);
+      if (parsed?.alt && !parsed.mod && !parsed.ctrl) {
         showAppToast({
           duration: 4500,
           id: "keyboard-shortcut-alt-only-warning",

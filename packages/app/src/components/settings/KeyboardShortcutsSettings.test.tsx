@@ -218,7 +218,7 @@ describe("KeyboardShortcutsSettings", () => {
     expect(mockedShowAppToast).toHaveBeenCalledWith({
       duration: 4500,
       id: "keyboard-shortcut-unsupported",
-      message: "This shortcut is not supported. Use Cmd/Ctrl or Alt/Option with a letter, number, or punctuation key.",
+      message: "This shortcut is not supported. Use a modifier with a letter, number, punctuation key, or arrow key. Ctrl+Tab is also supported.",
       status: "error"
     });
     expect(onUpdatePreferences).not.toHaveBeenCalled();
@@ -531,6 +531,31 @@ describe("KeyboardShortcutsSettings", () => {
         toggleAiAgent: "Mod+Alt+J"
       }
     });
+  });
+
+  it("exposes the document navigation shortcuts and records Control+Tab on macOS", () => {
+    const onUpdatePreferences = vi.fn();
+    render(
+      <KeyboardShortcutsSettings
+        platform="macos"
+        preferences={defaultEditorPreferences}
+        translate={translate}
+        onUpdatePreferences={onUpdatePreferences}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "Previous tab shortcut" })).toHaveTextContent("⌘+⌥+←");
+    expect(screen.getByRole("button", { name: "Focus file sidebar shortcut" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Focus editor shortcut" })).toBeEnabled();
+    const nextTab = screen.getByRole("button", { name: "Next tab shortcut" });
+    expect(nextTab).toHaveTextContent("⌘+⌥+→");
+    fireEvent.click(nextTab);
+    fireEvent.keyDown(window, { key: "Tab", ctrlKey: true });
+
+    expect(onUpdatePreferences).toHaveBeenCalledWith(expect.objectContaining({
+      markdownShortcuts: expect.objectContaining({ nextTab: "Ctrl+Tab" })
+    }));
+    expect(mockedShowAppToast).not.toHaveBeenCalled();
   });
 
   it("records the document history shortcut from the keyboard shortcuts tab", () => {

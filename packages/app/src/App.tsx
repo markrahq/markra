@@ -574,7 +574,7 @@ function WorkspaceApp() {
   const pendingEditorModeScrollRef = useRef<PendingEditorModeScroll | null>(null);
   const splitSurfaceRef = useRef<HTMLDivElement | null>(null);
   const sideDocumentSurfaceRef = useRef<HTMLDivElement | null>(null);
-  const titlebarTabFocusTimerRef = useRef<number | null>(null);
+  const documentFocusTimerRef = useRef<number | null>(null);
   const splitScrollSyncTargetRef = useRef<EditorSurface | null>(null);
   const splitScrollSyncFrameRef = useRef<number | null>(null);
   const splitPaneResizeCleanupRef = useRef<(() => unknown) | null>(null);
@@ -2755,6 +2755,48 @@ function WorkspaceApp() {
       });
     }
   }, [editorPreferences.preferences, markdownTemplates, translate]);
+  const focusEditorInDocumentPane = useCallback((target: "main" | "side") => {
+    if (documentFocusTimerRef.current !== null) {
+      window.clearTimeout(documentFocusTimerRef.current);
+      documentFocusTimerRef.current = null;
+    }
+
+    documentFocusTimerRef.current = window.setTimeout(() => {
+      documentFocusTimerRef.current = null;
+
+      const pane =
+        target === "side"
+          ? sideDocumentSurfaceRef.current?.querySelector<HTMLElement>(".side-document-pane") ?? null
+          : mainDocumentPaneRef.current;
+      if (!pane) return;
+
+      const sourceEditorSelector = ".markdown-source-editor [role='textbox']";
+      const visualEditorSelector = ".markdown-paper [role='textbox']";
+      const preferredSelector =
+        target === "side"
+          ? sourceMode ? sourceEditorSelector : visualEditorSelector
+          : sourceMode || (splitMode && activeEditorSurface === "source") ? sourceEditorSelector : visualEditorSelector;
+      // Inactive visual tabs stay mounted inside [hidden] wrappers to preserve undo history,
+      // so a plain querySelector would always hit the first tab's hidden editor.
+      const findVisibleTextbox = (selector: string) =>
+        Array.from(pane.querySelectorAll<HTMLElement>(selector)).find(
+          (element) => !element.closest("[hidden], [aria-hidden='true']")
+        ) ?? null;
+      const editor =
+        findVisibleTextbox(preferredSelector) ??
+        findVisibleTextbox("[role='textbox']");
+
+      editor?.focus({ preventScroll: true });
+    }, 0);
+  }, [activeEditorSurface, sourceMode, splitMode]);
+
+  useEffect(() => () => {
+    if (documentFocusTimerRef.current !== null) {
+      window.clearTimeout(documentFocusTimerRef.current);
+      documentFocusTimerRef.current = null;
+    }
+  }, []);
+
   const handleOpenTreeFile = useCallback(async (file: NativeMarkdownFolderFile) => {
     captureActiveDocumentViewState();
 
@@ -2771,6 +2813,14 @@ function WorkspaceApp() {
     setActiveImageFile(null);
     return openTreeMarkdownFile(file);
   }, [captureActiveDocumentViewState, handleOpenLocalAttachment, openImageTab, openTreeMarkdownFile]);
+  const handleOpenTreeFileAndFocus = useCallback(async (file: NativeMarkdownFolderFile) => {
+    const opened = await handleOpenTreeFile(file);
+    if (opened && file.kind !== "asset" && file.kind !== "attachment") {
+      setDocumentOperationTarget("main");
+      focusEditorInDocumentPane("main");
+    }
+    return opened;
+  }, [focusEditorInDocumentPane, handleOpenTreeFile, setDocumentOperationTarget]);
   const handleQuickOpenOpen = useCallback(() => {
     hideGlobalSearch();
     hideDocumentSearch();
@@ -2837,12 +2887,12 @@ function WorkspaceApp() {
 
     if (!editorPreferences.preferences.showDocumentTabs || activeImageFile || !hasOpenDocument) {
       setActiveImageFile(null);
-      await openTreeMarkdownFile(file);
-      return;
+      return await openTreeMarkdownFile(file) ? "main" as const : undefined;
     }
 
     const tabId = await openTreeMarkdownFileInBackground(file);
-    if (!activeTabId || !tabId || tabId === activeTabId) return;
+    if (!activeTabId || !tabId) return;
+    if (tabId === activeTabId) return "main" as const;
 
     updateActiveAiSelection(null);
     handleAiCommandClose();
@@ -2857,6 +2907,7 @@ function WorkspaceApp() {
       sideFilePath: file.path,
       sideTabId: tabId
     });
+    if (primaryFilePath) return "side" as const;
   }, [
     activeImageFile,
     activeTabId,
@@ -2881,12 +2932,16 @@ function WorkspaceApp() {
     setQuickOpenOpen(false);
 
     if (options.toSide) {
-      await handleOpenTreeFileToSide(file);
+      const pane = await handleOpenTreeFileToSide(file);
+      if (pane) {
+        setDocumentOperationTarget(pane);
+        focusEditorInDocumentPane(pane);
+      }
       return;
     }
 
-    await handleOpenTreeFile(file);
-  }, [handleOpenTreeFile, handleOpenTreeFileToSide]);
+    await handleOpenTreeFileAndFocus(file);
+  }, [focusEditorInDocumentPane, handleOpenTreeFileAndFocus, handleOpenTreeFileToSide, setDocumentOperationTarget]);
   const handleOpenMarkdownFile = useCallback(async () => {
     captureActiveDocumentViewState();
     setActiveImageFile(null);
@@ -2962,6 +3017,16 @@ function WorkspaceApp() {
     updateActiveAiSelection
   ]);
   const handleFileTreeToggle = useCallback(() => toggleFileTree(document.path), [document.path, toggleFileTree]);
+  const [fileTreeFocusRequest, setFileTreeFocusRequest] = useState(0);
+  const handleFocusFileSidebar = useCallback(() => {
+    if (documentFocusTimerRef.current !== null) {
+      window.clearTimeout(documentFocusTimerRef.current);
+      documentFocusTimerRef.current = null;
+    }
+    hideGlobalSearch();
+    if (!fileTreeOpen) toggleFileTree(document.path);
+    setFileTreeFocusRequest((request) => request + 1);
+  }, [document.path, fileTreeOpen, hideGlobalSearch, toggleFileTree]);
   const [fileTreeRevealPathRequest, setFileTreeRevealPathRequest] = useState<{ id: number; path: string } | null>(null);
   const fileTreeRevealPathRequestIdRef = useRef(0);
   const handleRevealPathInFileTree = useCallback((path: string | null | undefined) => {
@@ -4270,11 +4335,61 @@ function WorkspaceApp() {
     markdownShortcuts: editorPreferences.preferences.markdownShortcuts,
     recentFiles: recentMarkdownFiles
   });
+  const handleSelectTitlebarTab = useCallback((tabId: string) => {
+    captureActiveDocumentViewState();
+    setDocumentOperationTarget("main");
+
+    const imageTab = imageTabs.find((tab) => tab.id === tabId);
+    if (imageTab) {
+      setActiveImageFile(imageTab);
+      updateActiveAiSelection(null);
+      handleAiCommandClose();
+      return;
+    }
+
+    setActiveImageFile(null);
+    updateActiveAiSelection(null);
+    handleAiCommandClose();
+    selectMarkdownTab(tabId);
+  }, [
+    captureActiveDocumentViewState,
+    handleAiCommandClose,
+    imageTabs,
+    selectMarkdownTab,
+    updateActiveAiSelection
+  ]);
+  const handleFocusTitlebarTab = useCallback((tabId: string) => {
+    const target = sideDocumentGroup?.sideTabId === tabId ? "side" : "main";
+    setDocumentOperationTarget(target);
+    focusEditorInDocumentPane(target);
+  }, [focusEditorInDocumentPane, sideDocumentGroup?.sideTabId]);
+  const handleCycleTab = useCallback((direction: -1 | 1) => {
+    const tabs = titlebarItems.flatMap((item) => Array.isArray(item)
+      ? item.map((tab) => ({ tab, selectId: item[0]!.id }))
+      : [{ tab: item, selectId: item.id }]);
+    if (tabs.length < 2) return;
+
+    const currentId = focusedSideDocumentTabId ?? activeTitlebarTabId;
+    const currentIndex = tabs.findIndex(({ tab }) => tab.id === currentId);
+    const nextIndex = currentIndex < 0
+      ? direction === 1 ? 0 : tabs.length - 1
+      : (currentIndex + direction + tabs.length) % tabs.length;
+    const next = tabs[nextIndex]!;
+    handleSelectTitlebarTab(next.selectId);
+    if (next.tab.displayKind !== "image") handleFocusTitlebarTab(next.tab.id);
+  }, [activeTitlebarTabId, focusedSideDocumentTabId, handleFocusTitlebarTab, handleSelectTitlebarTab, titlebarItems]);
+  const handleFocusEditor = useCallback(() => {
+    if (!activeImageFile) focusEditorInDocumentPane(documentOperationTarget);
+  }, [activeImageFile, documentOperationTarget, focusEditorInDocumentPane]);
+  const navigationShortcutsAvailable = !quickOpenOpen && (!globalSearchOpen || globalSearchPresentation === "sidebar");
   useApplicationShortcuts({
     closeDocument: handleCloseCurrentFile,
     exportHtml: exportFeatureEnabled ? exportHtmlDocument : undefined,
     exportPdf: exportFeatureEnabled ? exportPdfDocument : undefined,
+    focusEditor: navigationShortcutsAvailable ? handleFocusEditor : undefined,
+    focusFileSidebar: navigationShortcutsAvailable ? handleFocusFileSidebar : undefined,
     markdownShortcuts: editorPreferences.preferences.markdownShortcuts,
+    nextTab: navigationShortcutsAvailable && documentTabsVisible ? () => handleCycleTab(1) : undefined,
     openBlankEditorWindow: windowsSelfDrawnChromeEnabled ? handleOpenBlankEditorWindow : undefined,
     openDocument: handleOpenMarkdownFile,
     openDocumentReplace: handleDocumentReplaceOpen,
@@ -4285,6 +4400,7 @@ function WorkspaceApp() {
     openQuickOpen: handleQuickOpenOpen,
     pastePlainText: handlePastePlainText,
     platform: desktopPlatform,
+    previousTab: navigationShortcutsAvailable && documentTabsVisible ? () => handleCycleTab(-1) : undefined,
     saveDocument: handleSaveDocument,
     saveDocumentAs,
     syncNow: runWorkspaceSync,
@@ -4513,76 +4629,6 @@ function WorkspaceApp() {
     updateActiveAiSelection
   ]);
 
-  const focusEditorInDocumentPane = useCallback((target: "main" | "side") => {
-    if (titlebarTabFocusTimerRef.current !== null) {
-      window.clearTimeout(titlebarTabFocusTimerRef.current);
-      titlebarTabFocusTimerRef.current = null;
-    }
-
-    titlebarTabFocusTimerRef.current = window.setTimeout(() => {
-      titlebarTabFocusTimerRef.current = null;
-
-      const pane =
-        target === "side"
-          ? sideDocumentSurfaceRef.current?.querySelector<HTMLElement>(".side-document-pane") ?? null
-          : mainDocumentPaneRef.current;
-      if (!pane) return;
-
-      const sourceEditorSelector = ".markdown-source-editor [role='textbox']";
-      const visualEditorSelector = ".markdown-paper [role='textbox']";
-      const preferredSelector =
-        target === "side"
-          ? sourceMode ? sourceEditorSelector : visualEditorSelector
-          : sourceMode || (splitMode && activeEditorSurface === "source") ? sourceEditorSelector : visualEditorSelector;
-      // Inactive visual tabs stay mounted inside [hidden] wrappers to preserve undo history,
-      // so a plain querySelector would always hit the first tab's hidden editor.
-      const findVisibleTextbox = (selector: string) =>
-        Array.from(pane.querySelectorAll<HTMLElement>(selector)).find(
-          (element) => !element.closest("[hidden], [aria-hidden='true']")
-        ) ?? null;
-      const editor =
-        findVisibleTextbox(preferredSelector) ??
-        findVisibleTextbox("[role='textbox']");
-
-      editor?.focus({ preventScroll: true });
-    }, 0);
-  }, [activeEditorSurface, sourceMode, splitMode]);
-
-  useEffect(() => () => {
-    if (titlebarTabFocusTimerRef.current !== null) {
-      window.clearTimeout(titlebarTabFocusTimerRef.current);
-      titlebarTabFocusTimerRef.current = null;
-    }
-  }, []);
-
-  const handleSelectTitlebarTab = useCallback((tabId: string) => {
-    captureActiveDocumentViewState();
-    setDocumentOperationTarget("main");
-
-    const imageTab = imageTabs.find((tab) => tab.id === tabId);
-    if (imageTab) {
-      setActiveImageFile(imageTab);
-      updateActiveAiSelection(null);
-      handleAiCommandClose();
-      return;
-    }
-
-    setActiveImageFile(null);
-    updateActiveAiSelection(null);
-    handleAiCommandClose();
-    selectMarkdownTab(tabId);
-  }, [
-    captureActiveDocumentViewState,
-    handleAiCommandClose,
-    imageTabs,
-    selectMarkdownTab,
-    updateActiveAiSelection
-  ]);
-  const handleFocusTitlebarTab = useCallback((tabId: string) => {
-    const target = sideDocumentGroup?.sideTabId === tabId ? "side" : "main";
-    setDocumentOperationTarget(target);
-    focusEditorInDocumentPane(target);
-  }, [focusEditorInDocumentPane, sideDocumentGroup?.sideTabId]);
   const handleRenameTitlebarTab = useCallback(async (tab: MarkdownTabsBarDocumentItem, fileName: string) => {
     const file = documentTabAsFolderFile(tab);
     if (!file) return;
@@ -4945,6 +4991,7 @@ function WorkspaceApp() {
             fileTreeAssetsVisible,
             fileTreeSort,
             files: fileTreeFiles,
+            focusRequestId: fileTreeFocusRequest,
             folderOpen: Boolean(fileTree.sourcePath),
             language: appLanguage.language,
             linkIndex: workspaceLinkIndex.index,
@@ -5004,7 +5051,7 @@ function WorkspaceApp() {
             onInsertImageAsset: handleInsertFileTreeImageAsset,
             onMoveFile: handleMoveMarkdownTreeFile,
             onOpenContainingFolder: handleOpenContainingFolder,
-            onOpenFile: handleOpenTreeFile,
+            onOpenFile: handleOpenTreeFileAndFocus,
             onOpenFileToSide: editorPreferences.preferences.showDocumentTabs
               ? handleOpenTreeFileToSide
               : undefined,
