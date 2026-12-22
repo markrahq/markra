@@ -1,3 +1,15 @@
+## [2.14.15](https://github.com/markrahq/markra/compare/v2.14.14...v2.14.15) (2026-12-22)
+
+### Features
+
+* **app:** add keyboard navigation for tabs and files ([#823](https://github.com/markrahq/markra/issues/823)) ([eaed253](https://github.com/markrahq/markra/commit/eaed253ab8689c20c29e2beeaf466e38edddcd98)), closes [#816](https://github.com/markrahq/markra/issues/816)
+* **desktop:** add Trackdock usage analytics with a privacy toggle ([#831](https://github.com/markrahq/markra/issues/831)) ([408d9a9](https://github.com/markrahq/markra/commit/408d9a9004282d56cd6b903fc71c4c42c6ceae7d))
+
+### Bug Fixes
+
+* **app:** keep the outline on the document in use ([#827](https://github.com/markrahq/markra/issues/827)) ([3a65906](https://github.com/markrahq/markra/commit/3a65906cdb3a7032ca1a7c6965f342ad7b883cf5))
+* **editor:** keep image paths editable without opening AI quick input ([#830](https://github.com/markrahq/markra/issues/830)) ([da89808](https://github.com/markrahq/markra/commit/da89808cecd9dbaae567b92658e2eea47ad322f2))
+
 ## [2.14.14](https://github.com/markrahq/markra/compare/v2.14.13...v2.14.14) (2026-12-11)
 
 ### Bug Fixes
