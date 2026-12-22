@@ -216,7 +216,11 @@ fn native_application_menu_profile_submenu_ids(
         NativeApplicationMenuProfile::Settings => &["markra:app", "markra:edit"],
     };
 
-    ids.iter().copied().map(String::from).collect()
+    let mut ids: Vec<String> = ids.iter().copied().map(String::from).collect();
+    if cfg!(target_os = "macos") {
+        ids.push(tauri::menu::WINDOW_SUBMENU_ID.to_string());
+    }
+    ids
 }
 
 #[derive(Default)]
@@ -635,9 +639,24 @@ fn create_settings_menu_for_language<R: tauri::Runtime>(
         ),
     )?;
 
-    MenuBuilder::new(app)
-        .items(&[&app_menu, &edit_menu])
-        .build()
+    build_application_menu(app, labels, &[&app_menu, &edit_menu])
+}
+
+fn build_application_menu<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    labels: crate::menu_labels::MenuLabels,
+    items: &[&dyn tauri::menu::IsMenuItem<R>],
+) -> tauri::Result<Menu<R>> {
+    let mut menu = MenuBuilder::new(app).items(items);
+    if cfg!(target_os = "macos") {
+        // Tauri uses this ID to register the submenu with AppKit for the open window list.
+        let window = SubmenuBuilder::with_id(app, tauri::menu::WINDOW_SUBMENU_ID, labels.window)
+            .minimize_with_text(labels.minimize)
+            .maximize_with_text(labels.zoom)
+            .build()?;
+        menu = menu.item(&window);
+    }
+    menu.build()
 }
 
 fn create_application_menu_for_profile<R: tauri::Runtime>(
@@ -951,15 +970,20 @@ fn create_application_menu_for_language<R: tauri::Runtime>(
 
     let app_menu = create_markra_app_submenu(app, labels)?;
 
-    let file_menu = SubmenuBuilder::with_id(app, "markra:file", labels.file)
-        .items(&[
-            &new,
-            &open,
-            &open_recent_files,
-            &open_folder,
-            &quick_open,
-            &close,
-        ])
+    let mut file_menu = SubmenuBuilder::with_id(app, "markra:file", labels.file).items(&[
+        &new,
+        &open,
+        &open_recent_files,
+        &open_folder,
+        &quick_open,
+        &close,
+    ]);
+    if cfg!(target_os = "macos") {
+        let close_window =
+            app_menu_item(app, "closeWindow", labels.close_window, "CmdOrCtrl+Shift+W")?;
+        file_menu = file_menu.item(&close_window);
+    }
+    let file_menu = file_menu
         .separator()
         .items(&[&save, &save_as, &sync_now])
         .separator()
@@ -1011,9 +1035,11 @@ fn create_application_menu_for_language<R: tauri::Runtime>(
         ])
         .build()?;
 
-    MenuBuilder::new(app)
-        .items(&[&app_menu, &file_menu, &edit_menu, &format_menu, &view_menu])
-        .build()
+    build_application_menu(
+        app,
+        labels,
+        &[&app_menu, &file_menu, &edit_menu, &format_menu, &view_menu],
+    )
 }
 
 fn menu_accelerator(
@@ -1127,6 +1153,7 @@ pub(crate) fn is_frontend_menu_command(command: &str) -> bool {
             | "openFolder"
             | "openQuickOpen"
             | "closeDocument"
+            | "closeWindow"
             | "saveDocument"
             | "saveDocumentAs"
             | "syncNow"
@@ -1200,6 +1227,7 @@ mod tests {
         assert!(is_frontend_menu_command("openFolder"));
         assert!(is_frontend_menu_command("openQuickOpen"));
         assert!(is_frontend_menu_command("closeDocument"));
+        assert!(is_frontend_menu_command("closeWindow"));
         assert!(is_frontend_menu_command("saveDocument"));
         assert!(is_frontend_menu_command("syncNow"));
         assert!(is_frontend_menu_command("exportPdf"));
@@ -1341,6 +1369,12 @@ mod tests {
         let submenu_ids =
             native_application_menu_profile_submenu_ids(NativeApplicationMenuProfile::Settings);
 
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            submenu_ids,
+            vec!["markra:app", "markra:edit", tauri::menu::WINDOW_SUBMENU_ID]
+        );
+        #[cfg(not(target_os = "macos"))]
         assert_eq!(submenu_ids, vec!["markra:app", "markra:edit"]);
         assert!(!submenu_ids.contains(&"markra:file".to_string()));
         assert!(!submenu_ids.contains(&"markra:format".to_string()));

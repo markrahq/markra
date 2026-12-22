@@ -989,6 +989,7 @@ const messages: LocaleMessages = {
   "menu.pastePlainText": "プレーンテキストとしてペースト",
   "menu.selectAll": "すべて選択",
   "menu.closeWindow": "ウインドウを閉じる",
+  "menu.minimize": "しまう",
   "menu.maximizeWindow": "ウインドウを最大化/元に戻す",
   "menu.hide": "Markra を隠す",
   "menu.hideOthers": "ほかを隠す",

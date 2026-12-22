@@ -63,6 +63,7 @@ export type NativeStaticMenuCommand =
   | "openQuickOpen"
   | "pastePlainText"
   | "closeDocument"
+  | "closeWindow"
   | "saveDocument"
   | "saveDocumentAs"
   | "syncNow"

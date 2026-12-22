@@ -1000,6 +1000,7 @@ export type I18nKey =
   | "menu.pastePlainText"
   | "menu.selectAll"
   | "menu.closeWindow"
+  | "menu.minimize"
   | "menu.maximizeWindow"
   | "menu.hide"
   | "menu.hideOthers"

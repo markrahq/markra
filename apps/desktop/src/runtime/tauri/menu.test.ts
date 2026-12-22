@@ -219,6 +219,16 @@ describe("native menu", () => {
     expect(handlers.saveDocument).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["closeDocument", "closeWindow"] as const)("only runs %s for an explicit matching window", async (command) => {
+    const close = vi.fn();
+    await listenNativeApplicationMenuCommands({ [command]: close });
+    const listener = mockedListen.mock.calls[0]?.[1];
+    for (const targetWindowLabel of [undefined, "other", "main"]) {
+      await listener?.({ payload: { command, targetWindowLabel } } as unknown as Parameters<NonNullable<typeof listener>>[0]);
+    }
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores targeted native application menu commands for another window", async () => {
     const handlers: NativeMenuHandlers = {
       toggleSourceMode: vi.fn()

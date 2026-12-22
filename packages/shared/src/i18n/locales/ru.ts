@@ -989,6 +989,7 @@ const messages: LocaleMessages = {
   "menu.pastePlainText": "Вставить как обычный текст",
   "menu.selectAll": "Выбрать все",
   "menu.closeWindow": "Закрыть окно",
+  "menu.minimize": "Свернуть",
   "menu.maximizeWindow": "Развернуть/восстановить окно",
   "menu.hide": "Скрыть Markra",
   "menu.hideOthers": "Скрыть остальные",

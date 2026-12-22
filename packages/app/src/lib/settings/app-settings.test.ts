@@ -1,4 +1,5 @@
 import { createSettingsStoreHarness, resetSettingsStoreRuntime, setupSettingsStoreHarness } from "../../test/settings-store";
+import { getAppRuntime } from "../../runtime";
 import {
   darkEditorThemeOptions,
   defaultAcpAgentSettings,
@@ -56,6 +57,17 @@ describe("app settings", () => {
 
   afterEach(() => {
     resetSettingsStoreRuntime();
+  });
+
+  it("reserves saved window shortcuts only on macOS desktop", () => {
+    const markdownShortcuts = { bold: "Mod+M", italic: "Mod+Shift+W" };
+    const platform = vi.spyOn(getAppRuntime().platform, "resolveDesktopPlatform");
+    platform.mockReturnValue("windows");
+    expect(normalizeEditorPreferences({ markdownShortcuts }).markdownShortcuts).toMatchObject(markdownShortcuts);
+    platform.mockReturnValue("macos");
+    expect(normalizeEditorPreferences({ markdownShortcuts }).markdownShortcuts).toMatchObject({
+      bold: "Mod+B", italic: "Mod+I"
+    });
   });
 
   it("preserves imported theme CSS beyond the old 50,000-character limit", async () => {

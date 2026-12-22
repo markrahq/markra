@@ -117,6 +117,11 @@ const introducedKeyboardShortcutFallbacks: Partial<Record<KeyboardShortcutAction
   ]
 };
 
+export const macosWindowShortcuts = {
+  closeWindow: "Mod+Shift+W",
+  minimize: "Mod+M"
+};
+
 const reservedKeyboardShortcutChords = new Set([
   "Mod+,",
   "Mod+A",
@@ -395,9 +400,12 @@ export function keyboardShortcutToNativeAccelerator(shortcut: unknown) {
   ].filter((part): part is string => Boolean(part)).join("+");
 }
 
-export function normalizeKeyboardShortcuts(value: unknown): KeyboardShortcutBindings {
+export function normalizeKeyboardShortcuts(value: unknown, additionalReserved?: readonly string[]): KeyboardShortcutBindings {
   if (typeof value !== "object" || value === null) return defaultKeyboardShortcuts;
 
+  const reserved = additionalReserved
+    ? new Set([...reservedKeyboardShortcutChords, ...additionalReserved])
+    : reservedKeyboardShortcutChords;
   const input = value as KeyboardShortcutMap;
   const candidates: KeyboardShortcutBindings = { ...defaultKeyboardShortcuts };
   const explicitActions = new Set<KeyboardShortcutAction>();
@@ -411,8 +419,8 @@ export function normalizeKeyboardShortcuts(value: unknown): KeyboardShortcutBind
       ? fallback
       : formattedCandidate;
 
-    candidates[action] = !candidate || reservedKeyboardShortcutChords.has(candidate) ? fallback : candidate;
-    if (formattedCandidate && !usesPreviousDefault && !reservedKeyboardShortcutChords.has(formattedCandidate)) {
+    candidates[action] = !candidate || reserved.has(candidate) ? fallback : candidate;
+    if (formattedCandidate && !usesPreviousDefault && !reserved.has(formattedCandidate)) {
       explicitActions.add(action);
     }
   }
@@ -433,7 +441,7 @@ export function normalizeKeyboardShortcuts(value: unknown): KeyboardShortcutBind
     if (!conflictsWithExplicitAction) continue;
 
     const availableFallback = fallbacks.find(
-      (fallback) => !occupiedShortcuts.has(fallback) && !reservedKeyboardShortcutChords.has(fallback)
+      (fallback) => !occupiedShortcuts.has(fallback) && !reserved.has(fallback)
     );
     if (!availableFallback) continue;
 
