@@ -185,6 +185,7 @@ Markra is not trying to replace every Markdown tool. It is closest to a calm doc
 - Basic Typora theme compatibility: automatically adapt colors, installed fonts, heading sizes, weights and letter spacing, links, code fonts/backgrounds, and common syntax colors while preserving the original CSS.
 - Customize inline and fenced-code fonts with `--editor-code-font-family`.
 - Export to standalone HTML or PDF with page, margin, and metadata controls. Exports use their own styles rather than the editor theme.
+- Desktop PDF export requires Chromium, Google Chrome, or Microsoft Edge.
 
 To use a desktop theme file:
 

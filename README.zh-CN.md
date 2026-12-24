@@ -185,6 +185,7 @@ Markra 并不是想替代所有 Markdown 工具。它更接近一个安静的本
 - Typora 主题基础兼容：自动适配配色、本机已安装字体、标题字号/字重/字距、链接、代码字体/背景和常见代码高亮，保留原始 CSS。
 - 通过 `--editor-code-font-family` 自定义行内代码和围栏代码块的字体。
 - 导出为独立 HTML 或 PDF，控制页面、边距和元数据。导出使用独立样式，不跟随编辑器主题。
+- 桌面版导出 PDF 需要安装 Chromium、Google Chrome 或 Microsoft Edge。
 
 桌面版主题文件的使用方式：
 

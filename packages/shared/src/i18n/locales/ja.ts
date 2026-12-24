@@ -446,6 +446,7 @@ const messages: LocaleMessages = {
   "app.exportSucceeded": "書き出し完了",
   "app.exportShowInFolder": "フォルダーに表示",
   "app.exportFailed": "ドキュメントを書き出せませんでした。",
+  "app.pdfExportBrowserRequired": "Chromium、Google Chrome、または Microsoft Edge をインストールしてから、もう一度 PDF を書き出してください。",
   "app.exportRevealFailed": "書き出したファイルをフォルダーに表示できませんでした。",
   "app.pandocExportFailed": "Pandoc で書き出せませんでした。",
   "app.markdownExportFailed": "添付ファイル付き Markdown を書き出せませんでした。",

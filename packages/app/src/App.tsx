@@ -4075,11 +4075,14 @@ function WorkspaceApp() {
       surface: "notice"
     });
   }, [translate]);
-  const notifyExportFailed = useCallback((requestId: number) => {
+  const notifyExportFailed = useCallback((exported: RenderedMarkdownExport, error: unknown) => {
+    // Tauri rejects with the exact string returned by export_pdf_file when no renderer is found.
+    const missingPdfBrowser = exported.kind === "pdf"
+      && error === "PDF export requires Google Chrome, Chromium, or Microsoft Edge";
     showAppToast({
       // A retry must not reuse a notice that is still playing its dismissal animation.
-      id: `document-export-error:${requestId}`,
-      message: translate("app.exportFailed"),
+      id: `document-export-error:${exported.id}`,
+      message: translate(missingPdfBrowser ? "app.pdfExportBrowserRequired" : "app.exportFailed"),
       status: "error",
       surface: "notice"
     });
@@ -4106,7 +4109,7 @@ function WorkspaceApp() {
     const saveFile = exported.kind === "html" ? saveNativeHtmlFile : saveNativePdfFile;
     saveFile({ contents, suggestedName })
       .then(notifyExportSaved)
-      .catch(() => notifyExportFailed(exported.id))
+      .catch((error: unknown) => notifyExportFailed(exported, error))
       .finally(() => {
         clearExportSnapshot(exported.id);
       });

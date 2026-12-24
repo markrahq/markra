@@ -434,6 +434,7 @@ const messages: LocaleMessages = {
   "app.exportSucceeded": "Экспорт завершён",
   "app.exportShowInFolder": "Показать в папке",
   "app.exportFailed": "Не удалось экспортировать документ.",
+  "app.pdfExportBrowserRequired": "Установите Chromium, Google Chrome или Microsoft Edge, затем повторите экспорт в PDF.",
   "app.exportRevealFailed": "Не удалось показать экспортированный файл в папке.",
   "app.pandocExportFailed": "Не удалось экспортировать через Pandoc.",
   "app.markdownExportFailed": "Не удалось экспортировать Markdown с вложениями.",

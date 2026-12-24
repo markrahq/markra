@@ -792,6 +792,7 @@ const messages: BaseLocaleMessages = {
   "app.exportSucceeded": "Export complete",
   "app.exportShowInFolder": "Show in folder",
   "app.exportFailed": "Could not export the document.",
+  "app.pdfExportBrowserRequired": "Install Chromium, Google Chrome, or Microsoft Edge, then try exporting the PDF again.",
   "app.exportRevealFailed": "Could not show the exported file in its folder.",
   "app.pandocExportFailed": "Could not export with Pandoc.",
   "app.markdownExportFailed": "Could not export Markdown with attachments.",

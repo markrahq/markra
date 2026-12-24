@@ -434,6 +434,7 @@ const messages: LocaleMessages = {
   "app.exportSucceeded": "내보내기 완료",
   "app.exportShowInFolder": "폴더에서 보기",
   "app.exportFailed": "문서를 내보낼 수 없습니다.",
+  "app.pdfExportBrowserRequired": "Chromium, Google Chrome 또는 Microsoft Edge를 설치한 후 PDF 내보내기를 다시 시도하세요.",
   "app.exportRevealFailed": "내보낸 파일을 폴더에서 표시할 수 없습니다.",
   "app.pandocExportFailed": "Pandoc으로 내보낼 수 없습니다.",
   "app.markdownExportFailed": "첨부 파일과 함께 Markdown을 내보낼 수 없습니다.",
