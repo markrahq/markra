@@ -434,6 +434,7 @@ const messages: LocaleMessages = {
   "app.exportSucceeded": "Esportazione completata",
   "app.exportShowInFolder": "Mostra nella cartella",
   "app.exportFailed": "Impossibile esportare il documento.",
+  "app.pdfExportBrowserRequired": "Installa Chromium, Google Chrome o Microsoft Edge, quindi riprova a esportare il PDF.",
   "app.exportRevealFailed": "Impossibile mostrare il file esportato nella sua cartella.",
   "app.pandocExportFailed": "Impossibile esportare con Pandoc.",
   "app.markdownExportFailed": "Impossibile esportare Markdown con allegati.",

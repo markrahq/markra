@@ -792,6 +792,7 @@ const messages: LocaleMessages = {
   "app.exportSucceeded": "导出完成",
   "app.exportShowInFolder": "在文件夹中显示",
   "app.exportFailed": "无法导出文档。",
+  "app.pdfExportBrowserRequired": "请安装 Chromium、Google Chrome 或 Microsoft Edge，然后重试导出 PDF。",
   "app.exportRevealFailed": "无法在文件夹中显示已导出的文件。",
   "app.pandocExportFailed": "无法使用 Pandoc 导出。",
   "app.markdownExportFailed": "无法导出带附件的 Markdown。",

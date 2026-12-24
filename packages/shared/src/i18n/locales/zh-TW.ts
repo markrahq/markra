@@ -446,6 +446,7 @@ const messages: LocaleMessages = {
   "app.exportSucceeded": "匯出完成",
   "app.exportShowInFolder": "在資料夾中顯示",
   "app.exportFailed": "無法匯出文件。",
+  "app.pdfExportBrowserRequired": "請安裝 Chromium、Google Chrome 或 Microsoft Edge，然後重試匯出 PDF。",
   "app.exportRevealFailed": "無法在資料夾中顯示已匯出的檔案。",
   "app.pandocExportFailed": "無法使用 Pandoc 匯出。",
   "app.markdownExportFailed": "無法匯出含附件的 Markdown。",

@@ -9910,6 +9910,15 @@ describe("Markra workspace", () => {
     expect(screen.queryByRole("button", { name: "Show in folder" })).not.toBeInTheDocument();
   });
 
+  it("prompts users to install a supported browser when PDF export cannot find one", async () => {
+    mockedSaveNativePdfFile.mockRejectedValue("PDF export requires Google Chrome, Chromium, or Microsoft Edge");
+    const handlers = await prepareExportFeedback();
+    await act(async () => { await handlers.exportPdf?.(); });
+    expect(await screen.findByText(
+      "Install Chromium, Google Chrome, or Microsoft Edge, then try exporting the PDF again."
+    )).toBeInTheDocument();
+  });
+
   it("waits for the export to finish before showing success feedback", async () => {
     let finishExport!: (file: { name: string; path: string }) => unknown;
     mockedSaveNativeHtmlFile.mockReturnValue(new Promise((resolve) => { finishExport = resolve; }));

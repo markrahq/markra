@@ -803,6 +803,7 @@ export type I18nKey =
   | "app.exportSucceeded"
   | "app.exportShowInFolder"
   | "app.exportFailed"
+  | "app.pdfExportBrowserRequired"
   | "app.exportRevealFailed"
   | "app.pandocExportFailed"
   | "app.markdownExportFailed"
