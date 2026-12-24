@@ -12,7 +12,7 @@ import {
 } from "@markra/ai";
 import { defaultMarkdownShortcuts, normalizeMarkdownShortcuts, type MarkdownShortcutBindings } from "@markra/editor";
 import { createDefaultAiSettings, normalizeAiSettings, type AiProviderSettings } from "@markra/providers";
-import { clampNumber, isAppLanguage, normalizeNullableString, type AppLanguage } from "@markra/shared";
+import { clampNumber, isAppLanguage, macosWindowShortcuts, normalizeNullableString, type AppLanguage } from "@markra/shared";
 import {
   editorContentWidthOptions,
   normalizeEditorContentWidthPx,
@@ -1683,6 +1683,8 @@ export function normalizeEditorPreferences(value: unknown): EditorPreferences {
   }
 
   const preferences = value as Partial<EditorPreferences> & LegacyEditorPreferences;
+  const runtime = getAppRuntime();
+  const macosDesktop = runtime.features.nativeWindowChrome && runtime.platform.resolveDesktopPlatform() === "macos";
 
   return {
     aiQuickActionPrompts: normalizeAiQuickActionPrompts(preferences.aiQuickActionPrompts),
@@ -1737,7 +1739,10 @@ export function normalizeEditorPreferences(value: unknown): EditorPreferences {
     lineHeight: editorLineHeightOptions.includes(preferences.lineHeight as typeof editorLineHeightOptions[number])
       ? Number(preferences.lineHeight)
       : defaultEditorPreferences.lineHeight,
-    markdownShortcuts: normalizeMarkdownShortcuts(preferences.markdownShortcuts),
+    markdownShortcuts: normalizeMarkdownShortcuts(
+      preferences.markdownShortcuts,
+      macosDesktop ? Object.values(macosWindowShortcuts) : undefined
+    ),
     markdownTemplates: normalizeMarkdownTemplateEntries(preferences.markdownTemplates),
     modeSwitchHighlightEnabled:
       typeof preferences.modeSwitchHighlightEnabled === "boolean"

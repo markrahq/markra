@@ -989,6 +989,7 @@ const messages: LocaleMessages = {
   "menu.pastePlainText": "일반 텍스트로 붙여넣기",
   "menu.selectAll": "모두 선택",
   "menu.closeWindow": "윈도우 닫기",
+  "menu.minimize": "최소화",
   "menu.maximizeWindow": "창 최대화/복원",
   "menu.hide": "Markra 가리기",
   "menu.hideOthers": "기타 가리기",

@@ -358,6 +358,24 @@ describe("KeyboardShortcutsSettings", () => {
     });
   });
 
+  it.each(["m", "w"])("reserves the macOS window shortcut for %s", (key) => {
+    const onUpdatePreferences = vi.fn();
+    render(
+      <KeyboardShortcutsSettings
+        platform="macos"
+        preferences={defaultEditorPreferences}
+        translate={translate}
+        onUpdatePreferences={onUpdatePreferences}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Quick open shortcut" }));
+    fireEvent.keyDown(window, { key, metaKey: true, shiftKey: key === "w" });
+    expect(onUpdatePreferences).not.toHaveBeenCalled();
+    expect(mockedShowAppToast).toHaveBeenCalledWith(expect.objectContaining({ id: "keyboard-shortcut-conflict" }));
+    expect(screen.getByText("⌘+M")).toBeInTheDocument();
+    expect(screen.getByText("⌘+⇧+W")).toBeInTheDocument();
+  });
+
   it("warns when recording a reserved application shortcut", () => {
     const onUpdatePreferences = vi.fn();
 
@@ -452,7 +470,7 @@ describe("KeyboardShortcutsSettings", () => {
   it("omits the desktop-only new document shortcut when it is unavailable", () => {
     render(
       <KeyboardShortcutsSettings
-        newDocumentShortcutAvailable={false}
+        desktopShortcutsAvailable={false}
         platform="windows"
         preferences={defaultEditorPreferences}
         translate={translate}

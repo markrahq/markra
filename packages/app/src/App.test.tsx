@@ -4249,7 +4249,8 @@ describe("Markra workspace", () => {
     expect(mockedReadNativeMarkdownFile).toHaveBeenCalledWith(guidePath);
   });
 
-  it("closes the current markdown file from Cmd+W without closing the window", async () => {
+  it("closes the last file on macOS and requests window close only on the next Cmd+W", async () => {
+    mockedResolveDesktopPlatform.mockReturnValue("macos");
     mockOpenMarkdownFile({
       content: "# Native file\n\nOpened from disk.",
       name: "native.md",
@@ -4274,6 +4275,20 @@ describe("Markra workspace", () => {
       openFilePaths: []
     }));
     expect(mockedCloseNativeWindow).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "w", metaKey: true });
+    expect(mockedCloseNativeWindow).toHaveBeenCalledTimes(1);
+  });
+
+  it("requests native window close without removing tabs from File > Close Window", async () => {
+    mockOpenMarkdownFile({ content: "# Example", name: "example.md", path: mockNativePath });
+    renderApp();
+    fireEvent.keyDown(window, { key: "o", metaKey: true });
+    await expectVisibleMarkdownText("Example");
+    fireEvent.click(screen.getByRole("button", { name: "New tab" }));
+    const handlers = mockedInstallNativeApplicationMenu.mock.calls.at(-1)?.[0] as NativeMenuHandlers;
+    await act(async () => { await handlers.closeWindow?.(); });
+    expect(mockedCloseNativeWindow).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
   });
 
   it("closes the window from Cmd+W when the last tab closes and the preference is enabled", async () => {

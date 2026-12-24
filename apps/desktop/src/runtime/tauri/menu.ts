@@ -66,6 +66,7 @@ export type NativeStaticMenuCommand =
   | "openQuickOpen"
   | "pastePlainText"
   | "closeDocument"
+  | "closeWindow"
   | "saveDocument"
   | "saveDocumentAs"
   | "syncNow"
@@ -126,7 +127,8 @@ function currentNativeWindowLabel() {
 
 function shouldRunNativeMenuAction(payload: NativeMenuCommandPayload) {
   const targetWindowLabel = payload.targetWindowLabel?.trim();
-  if (!targetWindowLabel) return true;
+  // An untargeted application event reaches every open editor window.
+  if (!targetWindowLabel) return payload.command !== "closeWindow" && payload.command !== "closeDocument";
 
   return currentNativeWindowLabel() === targetWindowLabel;
 }

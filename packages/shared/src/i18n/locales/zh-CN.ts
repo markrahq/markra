@@ -989,6 +989,7 @@ const messages: LocaleMessages = {
   "menu.pastePlainText": "粘贴为纯文本",
   "menu.selectAll": "全选",
   "menu.closeWindow": "关闭窗口",
+  "menu.minimize": "最小化",
   "menu.maximizeWindow": "最大化/还原窗口",
   "menu.hide": "隐藏 Markra",
   "menu.hideOthers": "隐藏其他",

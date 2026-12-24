@@ -989,6 +989,7 @@ const messages: LocaleMessages = {
   "menu.pastePlainText": "Colar como texto sem formatação",
   "menu.selectAll": "Selecionar tudo",
   "menu.closeWindow": "Fechar janela",
+  "menu.minimize": "Minimizar",
   "menu.maximizeWindow": "Maximizar/restaurar janela",
   "menu.hide": "Ocultar Markra",
   "menu.hideOthers": "Ocultar outros",

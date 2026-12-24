@@ -2968,6 +2968,11 @@ function WorkspaceApp() {
     await openRecentMarkdownFile(file);
   }, [captureActiveDocumentViewState, openRecentMarkdownFile]);
   const handleCloseCurrentFile = useCallback(async () => {
+    if (nativeWindowChromeEnabled && desktopPlatform === "macos" && titlebarTabs.length === 0) {
+      await closeNativeWindow().catch(() => {});
+      return;
+    }
+
     captureActiveDocumentViewState();
 
     const focusedSideCloseTabId =
@@ -3024,9 +3029,12 @@ function WorkspaceApp() {
     closeMarkdownTab,
     closeWindowAfterLastTab,
     confirmCanDiscardCurrentDocument,
+    desktopPlatform,
     documentOperationTarget,
     handleAiCommandClose,
+    nativeWindowChromeEnabled,
     sideDocumentGroup,
+    titlebarTabs.length,
     updateActiveAiSelection
   ]);
   const handleFileTreeToggle = useCallback(() => toggleFileTree(document.path), [document.path, toggleFileTree]);

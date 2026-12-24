@@ -8,7 +8,7 @@ import {
   type MarkdownShortcutAction,
   type MarkdownShortcutBindings
 } from "@markra/editor";
-import type { I18nKey } from "@markra/shared";
+import { macosWindowShortcuts, type I18nKey } from "@markra/shared";
 import { showAppToast } from "../../lib/app-toast";
 import type { EditorPreferences } from "../../lib/settings/app-settings";
 import type { DesktopPlatform } from "../../lib/platform";
@@ -113,6 +113,7 @@ const keyboardShortcutSections: Array<{
 // menu accelerators; keep them aligned so settings never advertise stale shortcuts.
 const fixedKeyboardShortcuts: Array<{
   desktopOnly?: boolean;
+  macosOnly?: boolean;
   labelKey: I18nKey;
   nonMacAlternateShortcut?: string;
   shortcut: string;
@@ -121,6 +122,8 @@ const fixedKeyboardShortcuts: Array<{
   { labelKey: "menu.openDocument", shortcut: "Mod+O" },
   { labelKey: "app.openFolderDialog", shortcut: "Mod+Shift+O" },
   { labelKey: "settings.editor.shortcutCloseDocument", shortcut: "Mod+W" },
+  { macosOnly: true, labelKey: "menu.closeWindow", shortcut: macosWindowShortcuts.closeWindow },
+  { macosOnly: true, labelKey: "menu.minimize", shortcut: macosWindowShortcuts.minimize },
   { labelKey: "menu.saveDocument", shortcut: "Mod+S" },
   { labelKey: "menu.saveDocumentAs", shortcut: "Mod+Shift+S" },
   { labelKey: "settings.editor.shortcutDocumentSearch", shortcut: "Mod+F" },
@@ -145,7 +148,8 @@ function keyboardShortcutActionAvailable(action: MarkdownShortcutAction, aiEnabl
 function assignKeyboardShortcut(
   shortcuts: MarkdownShortcutBindings,
   action: MarkdownShortcutAction,
-  nextShortcut: string
+  nextShortcut: string,
+  reserved?: readonly string[]
 ) {
   const nextShortcuts: MarkdownShortcutBindings = {
     ...shortcuts,
@@ -160,7 +164,7 @@ function assignKeyboardShortcut(
     nextShortcuts[conflictingAction] = previousShortcut;
   }
 
-  return normalizeMarkdownShortcuts(nextShortcuts);
+  return normalizeMarkdownShortcuts(nextShortcuts, reserved);
 }
 
 function formatShortcutForPlatform(shortcut: string, platform: DesktopPlatform) {
@@ -233,14 +237,14 @@ function ShortcutCaptureButton({
 
 export function KeyboardShortcutsSettings({
   aiEnabled = true,
-  newDocumentShortcutAvailable = true,
+  desktopShortcutsAvailable = true,
   onUpdatePreferences,
   platform = "macos",
   preferences,
   translate
 }: {
   aiEnabled?: boolean;
-  newDocumentShortcutAvailable?: boolean;
+  desktopShortcutsAvailable?: boolean;
   onUpdatePreferences: (preferences: EditorPreferences) => unknown;
   platform?: DesktopPlatform;
   preferences: EditorPreferences;
@@ -260,8 +264,9 @@ export function KeyboardShortcutsSettings({
       .filter((section) => section.actions.length > 0),
     [aiEnabled]
   );
+  const macosDesktop = desktopShortcutsAvailable && platform === "macos";
   const availableFixedKeyboardShortcuts = fixedKeyboardShortcuts.filter(
-    (shortcut) => newDocumentShortcutAvailable || !shortcut.desktopOnly
+    (shortcut) => (!shortcut.desktopOnly || desktopShortcutsAvailable) && (!shortcut.macosOnly || macosDesktop)
   );
 
   useEffect(() => {
@@ -301,7 +306,9 @@ export function KeyboardShortcutsSettings({
 
       event.preventDefault();
       event.stopPropagation();
-      const nextShortcuts = assignKeyboardShortcut(shortcuts, activeAction, nextShortcut);
+      const nextShortcuts = assignKeyboardShortcut(
+        shortcuts, activeAction, nextShortcut, macosDesktop ? Object.values(macosWindowShortcuts) : undefined
+      );
 
       // Normalization restores reserved chords to the action default. Compare before saving so a
       // rejected capture is visible to the user instead of looking like a successful no-op.
@@ -337,7 +344,7 @@ export function KeyboardShortcutsSettings({
     return () => {
       window.removeEventListener("keydown", handleShortcutCapture, true);
     };
-  }, [activeAction, onUpdatePreferences, preferences, shortcuts, translate]);
+  }, [activeAction, macosDesktop, onUpdatePreferences, preferences, shortcuts, translate]);
 
   return (
     <SettingsSection label={translate("settings.sections.keyboardShortcuts")}>

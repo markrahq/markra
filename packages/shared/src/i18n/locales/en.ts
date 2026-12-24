@@ -989,6 +989,7 @@ const messages: BaseLocaleMessages = {
   "menu.pastePlainText": "Paste as Plain Text",
   "menu.selectAll": "Select All",
   "menu.closeWindow": "Close Window",
+  "menu.minimize": "Minimize",
   "menu.maximizeWindow": "Maximize/Restore Window",
   "menu.hide": "Hide Markra",
   "menu.hideOthers": "Hide Others",

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { installNativeMarkdownFileDrop, type NativeMarkdownDroppedTarget } from "../lib/tauri";
 import {
+  closeNativeWindow,
   installNativeApplicationMenu,
   installNativeEditorContextMenu,
   type NativeMenuHandlers
@@ -252,6 +253,7 @@ export function useNativeMenuHandlers({
   return useMemo<NativeMenuHandlers>(
     () => {
       const handlers: NativeMenuHandlers = {
+        closeWindow: closeNativeWindow,
         openDocument: () => latestOptionsRef.current.openDocument(),
         openFolder: () => latestOptionsRef.current.openFolder(),
         saveDocument: () => latestOptionsRef.current.saveDocument(),

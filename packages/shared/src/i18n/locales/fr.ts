@@ -989,6 +989,7 @@ const messages: LocaleMessages = {
   "menu.pastePlainText": "Coller en texte brut",
   "menu.selectAll": "Tout sélectionner",
   "menu.closeWindow": "Fermer la fenêtre",
+  "menu.minimize": "Placer dans le Dock",
   "menu.maximizeWindow": "Agrandir/restaurer la fenêtre",
   "menu.hide": "Masquer Markra",
   "menu.hideOthers": "Masquer les autres",
