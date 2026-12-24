@@ -488,19 +488,28 @@ export function virtualFileTreeRowsForOffset(
   return virtualRows;
 }
 
+function previousFileTreeNodeIndex(rows: readonly FileTreeRenderItem[], beforeIndex: number, depth?: number) {
+  // Keep backwards navigation compatible with the app's ES2022 target.
+  for (let index = Math.min(beforeIndex, rows.length) - 1; index >= 0; index -= 1) {
+    const row = rows[index];
+    if (row.type === "node" && (depth === undefined || row.depth === depth)) return index;
+  }
+  return -1;
+}
+
 export function fileTreeNavigationIndex(rows: readonly FileTreeRenderItem[], index: number, key: string) {
   const depth = rows[index]?.depth;
   switch (key) {
     case "Home":
       return rows.findIndex((row) => row.type === "node");
     case "End":
-      return rows.findLastIndex((row) => row.type === "node");
+      return previousFileTreeNodeIndex(rows, rows.length);
     case "ArrowUp":
-      return rows.findLastIndex((row, rowIndex) => rowIndex < index && row.type === "node");
+      return previousFileTreeNodeIndex(rows, index);
     case "ArrowDown":
       return rows.findIndex((row, rowIndex) => rowIndex > index && row.type === "node");
     case "ArrowLeft":
-      return rows.findLastIndex((row, rowIndex) => rowIndex < index && row.type === "node" && row.depth === depth - 1);
+      return depth === undefined ? -1 : previousFileTreeNodeIndex(rows, index, depth - 1);
     case "ArrowRight": {
       const nextIndex = rows.findIndex((row, rowIndex) => rowIndex > index && row.type === "node");
       return nextIndex >= 0 && rows[nextIndex]?.depth === depth + 1 ? nextIndex : -1;
