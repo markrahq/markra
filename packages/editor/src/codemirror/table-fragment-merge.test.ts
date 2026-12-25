@@ -33,6 +33,14 @@ afterEach(() => {
 });
 
 describe("tableFragmentMergePlugin", () => {
+  it("detects a compatible fragment typed over an ordinary paragraph", () => {
+    const table = "| A | B |\n| --- | --- |\n\n";
+    const view = createView(table + "Text");
+    expect(view.dom.querySelector(".markra-table-fragment-merge")).toBeNull();
+    view.dispatch({ changes: { from: table.length, to: view.state.doc.length, insert: "| x | y |" } });
+    expect(view.dom.querySelector(".markra-table-fragment-merge")).not.toBeNull();
+  });
+
   it("offers to merge compatible pipe rows without changing their source", () => {
     const doc = [
       "| Name | Value |",

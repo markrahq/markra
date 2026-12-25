@@ -467,7 +467,8 @@ function buildDecorations(
   const atomicRanges: Range<Decoration>[] = [];
   const hiddenListPrefixes: Range<Decoration>[] = [];
   const hiddenTaskPrefixes: Range<Decoration>[] = [];
-  const referenceTargets = readMarkdownLinkReferences(state);
+  let references: Map<string, string> | undefined;
+  const referenceTargets = () => references ??= readMarkdownLinkReferences(state);
   const decoratedHeadingLines = new Set<number>();
   const decoratedBlockLines = new Set<string>();
   const decoratedEmptyLines = new Set<number>();

@@ -19,6 +19,7 @@ import {
   type MarkdownCalloutType,
   type ParsedMarkdownCalloutMarker,
 } from "@markra/shared";
+import { editedTextLine } from "./changes.ts";
 import { defineMarkraPlugin } from "./plugin.ts";
 import { cursorInsideRange, selectionChangeAffectsReveal } from "./policy.ts";
 
@@ -192,6 +193,8 @@ function buildCalloutDecorations(view: CodeMirrorView) {
   const ranges: Range<Decoration>[] = [];
 
   for (const callout of view.state.field(calloutField)) {
+    if (callout.to < view.viewport.from) continue;
+    if (callout.from > view.viewport.to) break;
     const active = selectionTouchesCallout(view, callout);
     for (const [index, lineFrom] of callout.lineFroms.entries()) {
       const positionClasses = [
@@ -250,7 +253,20 @@ const calloutField = StateField.define<readonly CodeMirrorCallout[]>({
   create: readCodeMirrorCallouts,
   provide: (field) => EditorView.decorations.from(field, buildCalloutSpacingDecorations),
   update(callouts, transaction) {
-    return transaction.docChanged ? readCodeMirrorCallouts(transaction.state) : callouts;
+    if (!transaction.docChanged) return callouts;
+    const line = editedTextLine(transaction);
+    if (!line) return readCodeMirrorCallouts(transaction.state);
+    // A top-level paragraph or heading cannot be a quoted callout row.
+    const delta = transaction.newDoc.length - transaction.startState.doc.length;
+    if (!delta || !callouts.length) return callouts;
+    return callouts.map((callout) => callout.from < line.from ? callout : {
+      ...callout,
+      from: callout.from + delta,
+      to: callout.to + delta,
+      markerFrom: callout.markerFrom + delta,
+      markerTo: callout.markerTo + delta,
+      lineFroms: callout.lineFroms.map((from) => from + delta),
+    });
   },
 });
 

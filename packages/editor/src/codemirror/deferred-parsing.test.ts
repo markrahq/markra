@@ -105,6 +105,21 @@ describe("deferred Markdown parsing", () => {
     expect(readCodeMirrorBlockRanges(view.state)).toHaveLength(401);
   });
 
+  it("does not scan offscreen lines for toolbars during IME replacement", () => {
+    const view = createView(prefix, codeMirrorBlockDragPlugin(), 4);
+    expect(forceParsing(view, prefix.length, 1_000)).toBe(true);
+    vi.spyOn(view, "viewport", "get").mockReturnValue({ from: 0, to: 20 });
+    const edit = view.state.update({
+      changes: { from: 2, to: 4, insert: "字" },
+      userEvent: "input.type.compose",
+    });
+    const line = vi.spyOn(edit.newDoc, "line");
+    view.dispatch(edit);
+    expect(line.mock.calls.length).toBeLessThan(400);
+    line.mockRestore();
+    expect(widgetCount(view, "BlockToolbarWidget")).toBe(1);
+  });
+
   it("adds block toolbars when background parsing catches up", () => {
     const source = `${prefix}\n\nFinal synthetic paragraph.`;
     const view = createView(source, codeMirrorBlockDragPlugin());

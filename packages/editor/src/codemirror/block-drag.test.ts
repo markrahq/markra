@@ -46,6 +46,17 @@ afterEach(() => {
 });
 
 describe("codeMirrorBlockDragPlugin", () => {
+  it("keeps nested items and interior blank rows at viewport boundaries", () => {
+    const { state } = createView("- First\n  - Nested\n- Last\n\n\n\nAfter");
+    const from = state.doc.line(2).from;
+    const to = state.doc.line(5).to;
+    const visible = readCodeMirrorBlockRanges(state, { from, to })
+      .filter((block) => block.from >= from);
+    expect(visible.map((block) => block.name)).toEqual(["ListItem", "ListItem", "EmptyLine"]);
+    expect(visible).toEqual(readCodeMirrorBlockRanges(state)
+      .filter((block) => block.from >= from && block.from <= to));
+  });
+
   it("discovers list items as independently draggable blocks without rewriting source", () => {
     const doc = "# Title\n\nParagraph\n\n- One\n- Two\n\n> Quote";
     const view = createView(doc);

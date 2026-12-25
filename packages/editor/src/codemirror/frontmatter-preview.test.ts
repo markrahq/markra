@@ -1,6 +1,6 @@
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { frontmatterPreviewPlugin, liveMarkdown } from "./index.ts";
 import "./dom.test-support.ts";
 
@@ -29,6 +29,15 @@ afterEach(() => {
 });
 
 describe("frontmatterPreviewPlugin", () => {
+  it("only reads the prefix to rule out frontmatter during typing", () => {
+    const view = createView("Synthetic prose");
+    const edit = view.state.update({ changes: { from: 5, insert: "x" }, userEvent: "input.type" });
+    const stringify = vi.spyOn(edit.newDoc, "toString");
+    view.dispatch(edit);
+    expect(stringify).not.toHaveBeenCalled();
+    stringify.mockRestore();
+  });
+
   it.each([
     {
       kind: "yaml",

@@ -44,6 +44,19 @@ describe("calloutPreviewPlugin", () => {
     }
   });
 
+  it("shifts a later callout without rereading prose and edits its new position", () => {
+    const view = createView("Text\n\n> [!NOTE]\n> Detail\n\nEnd");
+    const edit = view.state.update({ changes: { from: 4, insert: " sample" } });
+    const lines = vi.spyOn(edit.newDoc, "iterLines");
+    view.dispatch(edit);
+    expect(lines).not.toHaveBeenCalled();
+    lines.mockRestore();
+    const select = view.dom.querySelector<HTMLSelectElement>(".markra-callout-type-select")!;
+    select.value = "tip";
+    select.dispatchEvent(new Event("change"));
+    expect(view.state.doc.toString()).toBe("Text sample\n\n> [!TIP]\n> Detail\n\nEnd");
+  });
+
   it("renders a GitHub alert as a callout without changing Markdown", () => {
     const doc = "> [!WARNING]\n>\n> Synthetic detail\n\nEdit";
     const view = createView(doc);

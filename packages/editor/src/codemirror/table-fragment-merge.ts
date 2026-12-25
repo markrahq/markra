@@ -10,7 +10,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { parseGfmTableFragment } from "@markra/markdown";
-import { syntaxTreeChanged } from "./changes.ts";
+import { editedTextLine, syntaxTreeChanged } from "./changes.ts";
 import { defineMarkraPlugin } from "./plugin.ts";
 import { readCodeMirrorTableShape } from "./table.ts";
 
@@ -205,6 +205,15 @@ class TableFragmentMergeViewPlugin {
   }
 
   update(update: ViewUpdate) {
+    const [transaction] = update.transactions;
+    if (
+      !this.decorations.size &&
+      transaction && update.transactions.length === 1 &&
+      !update.state.readOnly && !update.startState.readOnly
+    ) {
+      const line = editedTextLine(transaction);
+      if (line && !line.text.includes("|")) return;
+    }
     if (
       update.docChanged ||
       update.startState.readOnly !== update.state.readOnly ||

@@ -13,13 +13,10 @@ import {
   type EditorView as CodeMirrorView,
   type ViewUpdate,
 } from "@codemirror/view";
-import { readCodeMirrorFrontmatter } from "./frontmatter-preview.ts";
+import { frontmatterForState } from "./frontmatter-preview.ts";
 import { defineMarkraPlugin } from "./plugin.ts";
 import { openMarkraSlashMenu } from "./slash-menu.ts";
-import {
-  syntaxTreeChanged,
-  updateOnlyInsertsPlainText,
-} from "./changes.ts";
+import { syntaxTreeChanged } from "./changes.ts";
 
 export interface CodeMirrorBlockRange {
   readonly depth?: number;
@@ -48,9 +45,10 @@ const defaultLabels: CodeMirrorBlockDragLabels = {
 
 export function readCodeMirrorBlockRanges(
   state: CodeMirrorState,
+  viewport = { from: 0, to: state.doc.length },
 ): CodeMirrorBlockRange[] {
   const ranges: CodeMirrorBlockRange[] = [];
-  const frontmatter = readCodeMirrorFrontmatter(state.doc.toString());
+  const frontmatter = frontmatterForState(state);
   if (frontmatter) {
     ranges.push({
       from: state.doc.lineAt(frontmatter.from).from,
@@ -63,8 +61,8 @@ export function readCodeMirrorBlockRanges(
     list: ReturnType<typeof syntaxTree>["topNode"],
     depth: number,
   ) => {
-    let child = list.firstChild;
-    while (child) {
+    let child = list.childAfter(viewport.from);
+    while (child && child.from <= viewport.to) {
       if (child.name === "ListItem") {
         const line = state.doc.lineAt(child.from);
         ranges.push({
@@ -85,8 +83,8 @@ export function readCodeMirrorBlockRanges(
     }
   };
 
-  let node = syntaxTree(state).topNode.firstChild;
-  while (node) {
+  let node = syntaxTree(state).topNode.childAfter(viewport.from);
+  while (node && node.from <= viewport.to) {
     const next = node.nextSibling;
     if (!frontmatter || node.from >= frontmatter.to) {
       if (node.name === "BulletList" || node.name === "OrderedList") {
@@ -99,25 +97,18 @@ export function readCodeMirrorBlockRanges(
     }
     node = next;
   }
-  let runStart = 0;
-  while (runStart < state.doc.lines) {
-    const first = state.doc.line(runStart + 1);
-    if (first.length > 0) {
-      runStart += 1;
-      continue;
-    }
-    let runEnd = runStart;
-    while (
-      runEnd + 1 < state.doc.lines &&
-      state.doc.line(runEnd + 2).length === 0
+  // Only interior lines of a blank run own a toolbar, even at viewport edges.
+  const first = Math.max(2, state.doc.lineAt(viewport.from).number);
+  const last = Math.min(state.doc.lines - 1, state.doc.lineAt(viewport.to).number);
+  for (let number = first; number <= last; number += 1) {
+    const line = state.doc.line(number);
+    if (
+      !line.length &&
+      !state.doc.line(number - 1).length &&
+      !state.doc.line(number + 1).length
     ) {
-      runEnd += 1;
-    }
-    for (let index = runStart + 1; index < runEnd; index += 1) {
-      const line = state.doc.line(index + 1);
       ranges.push({ from: line.from, name: "EmptyLine", to: line.to });
     }
-    runStart = runEnd + 1;
   }
 
   return ranges.sort((left, right) => left.from - right.from || left.to - right.to);
@@ -479,11 +470,10 @@ class BlockToolbarWidget extends WidgetType {
   }
 }
 
-function blockDecorationsFromRanges(
-  blocks: readonly CodeMirrorBlockRange[],
-  labels: CodeMirrorBlockDragLabels,
-  { from, to }: CodeMirrorView["viewport"],
-) {
+function blockDecorations(view: CodeMirrorView, labels: CodeMirrorBlockDragLabels) {
+  if (view.state.readOnly) return Decoration.none;
+  const { from, to } = view.viewport;
+  const blocks = readCodeMirrorBlockRanges(view.state, view.viewport);
   const visible = blocks.filter((block) => block.from >= from && block.from <= to);
   const decorations = visible.flatMap((block) => [
     Decoration.line({
@@ -498,34 +488,6 @@ function blockDecorationsFromRanges(
     }).range(block.from),
   ]);
   return Decoration.set(decorations, true);
-}
-
-function plainTextInputStaysInsideBlocks(
-  update: ViewUpdate,
-  blocks: readonly CodeMirrorBlockRange[],
-) {
-  if (!updateOnlyInsertsPlainText(update)) return false;
-
-  let insideExistingBlock = true;
-  update.changes.iterChangedRanges((fromA, toA) => {
-    insideExistingBlock &&= fromA === toA && blocks.some((block) =>
-      block.name === "Paragraph" &&
-      fromA >= block.from &&
-      fromA <= block.to
-    );
-  });
-  return insideExistingBlock;
-}
-
-function mapBlockRanges(
-  blocks: readonly CodeMirrorBlockRange[],
-  update: ViewUpdate,
-) {
-  return blocks.map((block) => ({
-    ...block,
-    from: update.changes.mapPos(block.from, -1),
-    to: update.changes.mapPos(block.to, 1),
-  }));
 }
 
 function eventElement(event: Event) {
@@ -721,36 +683,21 @@ function draggedBlockFrom(event: DragEvent) {
 }
 
 class BlockDragViewPlugin {
-  blocks: readonly CodeMirrorBlockRange[];
   decorations: DecorationSet;
 
   constructor(view: CodeMirrorView, readonly labels: CodeMirrorBlockDragLabels) {
-    this.blocks = view.state.facet(EditorState.readOnly)
-      ? []
-      : readCodeMirrorBlockRanges(view.state);
-    this.decorations = blockDecorationsFromRanges(this.blocks, labels, view.viewport);
+    this.decorations = blockDecorations(view, labels);
   }
 
   update(update: ViewUpdate) {
-    const readOnlyChanged =
-      update.startState.readOnly !== update.state.readOnly;
     if (
-      !readOnlyChanged &&
-      plainTextInputStaysInsideBlocks(update, this.blocks)
-    ) {
-      this.blocks = mapBlockRanges(this.blocks, update);
-    } else if (
       update.docChanged ||
-      readOnlyChanged ||
+      update.viewportChanged ||
+      update.startState.readOnly !== update.state.readOnly ||
       syntaxTreeChanged(update.startState, update.state)
     ) {
-      this.blocks = update.state.facet(EditorState.readOnly)
-        ? []
-        : readCodeMirrorBlockRanges(update.state);
-    } else if (!update.viewportChanged) {
-      return;
+      this.decorations = blockDecorations(update.view, this.labels);
     }
-    this.decorations = blockDecorationsFromRanges(this.blocks, this.labels, update.view.viewport);
   }
 }
 

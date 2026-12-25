@@ -3,7 +3,6 @@ import {
   StateField,
   type EditorState,
   type Range,
-  type Transaction,
 } from "@codemirror/state";
 import {
   Decoration,
@@ -12,9 +11,7 @@ import {
   WidgetType,
   type EditorView as CodeMirrorView,
 } from "@codemirror/view";
-import {
-  syntaxTreeChanged,
-} from "./changes.ts";
+import { editedTextLine, syntaxTreeChanged } from "./changes.ts";
 import { markraListDepth } from "./renderers.ts";
 
 type HeadingEdge = "after" | "before";
@@ -200,50 +197,6 @@ function normalizeSpacing(value: number) {
   return Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
-function transactionOnlyInsertsBlockSafeText(transaction: Transaction) {
-  if (!transaction.docChanged || !transaction.isUserEvent("input")) {
-    return false;
-  }
-
-  let safeInsertion = true;
-  transaction.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-    const source = inserted.toString();
-    if (
-      fromA !== toA ||
-      /[\n\r\t#>*+=\-`~]/u.test(source)
-    ) {
-      safeInsertion = false;
-      return;
-    }
-    if (source.includes(" ")) {
-      const line = transaction.startState.doc.lineAt(fromA);
-      const offset = fromA - line.from;
-      const nextLine = line.text.slice(0, offset) +
-        source +
-        line.text.slice(offset);
-      if (
-        /^[\t ]{0,3}(?:#{1,6}|>|[-+*]|\d+[.)])[\t ]+/u.test(nextLine)
-      ) {
-        safeInsertion = false;
-      }
-    }
-  });
-  return safeInsertion;
-}
-
-function plainTextChangeStaysInsideBlock(transaction: Transaction) {
-  if (!transactionOnlyInsertsBlockSafeText(transaction)) return false;
-
-  let staysInsideBlock = true;
-  transaction.changes.iterChangedRanges((fromA) => {
-    if (!staysInsideBlock) return;
-    if (transaction.startState.doc.lineAt(fromA).text.trim().length === 0) {
-      staysInsideBlock = false;
-    }
-  });
-  return staysInsideBlock;
-}
-
 export function blockSpacingExtension(paragraphSpacing = 0) {
   const normalizedParagraphSpacing = normalizeSpacing(paragraphSpacing);
 
@@ -251,7 +204,7 @@ export function blockSpacingExtension(paragraphSpacing = 0) {
     create: (state) => buildBlockSpacing(state, normalizedParagraphSpacing),
     provide: (field) => EditorView.decorations.from(field),
     update(spacing, transaction) {
-      if (plainTextChangeStaysInsideBlock(transaction)) {
+      if (editedTextLine(transaction)) {
         return spacing.map(transaction.changes);
       }
       if (transaction.docChanged) {

@@ -26,6 +26,34 @@ export type {
   MarkdownFrontmatterRange as CodeMirrorFrontmatterRange,
 } from "@markra/markdown";
 
+const frontmatterCache = new WeakMap<
+  EditorState,
+  ReturnType<typeof readCodeMirrorFrontmatter>
+>();
+
+function mayStartWithFrontmatter(state: EditorState) {
+  const prefix = state.sliceDoc(0, 4);
+  const sourceStart = prefix.charCodeAt(0) === 0xfeff
+    ? prefix.slice(1)
+    : prefix;
+  return sourceStart.startsWith("---") ||
+    sourceStart.startsWith("+++") ||
+    sourceStart.startsWith("{");
+}
+
+export function frontmatterForState(state: EditorState) {
+  let frontmatter = frontmatterCache.get(state);
+  if (frontmatter === undefined) {
+    // Most documents have no frontmatter. Avoid materializing the full source
+    // on every EditorState while blank-line layout is rebuilt during typing.
+    frontmatter = mayStartWithFrontmatter(state)
+      ? readCodeMirrorFrontmatter(state.doc.toString())
+      : null;
+    frontmatterCache.set(state, frontmatter);
+  }
+  return frontmatter;
+}
+
 function removeFrontmatter(
   view: CodeMirrorView,
   range: CodeMirrorFrontmatterRange,
@@ -96,7 +124,7 @@ class FrontmatterWidget extends WidgetType {
     editor.spellcheck = false;
     let composing = false;
     const syncEditorValue = () => {
-      const current = readCodeMirrorFrontmatter(view.state.doc.toString());
+      const current = frontmatterForState(view.state);
       if (!current) return;
       const selectionStart = editor.selectionStart;
       const selectionEnd = editor.selectionEnd;
@@ -138,7 +166,7 @@ class FrontmatterWidget extends WidgetType {
       ) {
         return;
       }
-      const current = readCodeMirrorFrontmatter(view.state.doc.toString());
+      const current = frontmatterForState(view.state);
       if (!current || view.state.facet(EditorState.readOnly)) return;
 
       event.preventDefault();
@@ -158,7 +186,7 @@ class FrontmatterWidget extends WidgetType {
 }
 
 function buildFrontmatterDecorations(view: CodeMirrorView) {
-  const range = readCodeMirrorFrontmatter(view.state.doc.toString());
+  const range = frontmatterForState(view.state);
   if (!range) return Decoration.none;
 
   const decorations: Range<Decoration>[] = [];
@@ -216,7 +244,7 @@ function removeFrontmatterAtBoundary(
 ) {
   const { ranges } = view.state.selection;
   if (ranges.length !== 1 || !ranges[0]?.empty) return false;
-  const frontmatter = readCodeMirrorFrontmatter(view.state.doc.toString());
+  const frontmatter = frontmatterForState(view.state);
   if (!frontmatter) return false;
 
   const openingLine = view.state.doc.lineAt(frontmatter.from);
