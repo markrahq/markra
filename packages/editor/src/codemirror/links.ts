@@ -92,7 +92,7 @@ export function readMarkdownLinkReferences(state: EditorState) {
 export function readMarkdownLinkDestination(
   state: EditorState,
   node: MarkraSyntaxNode,
-  references = readMarkdownLinkReferences(state),
+  references = () => readMarkdownLinkReferences(state),
 ) {
   const url = node.name === "URL" ? node : node.getChild("URL");
   if (url) {
@@ -108,7 +108,7 @@ export function readMarkdownLinkDestination(
   const source = label && label.to > label.from + 2
     ? state.sliceDoc(label.from, label.to)
     : state.sliceDoc(node.from, label?.from ?? node.to);
-  return references.get(
+  return references().get(
     normalizeMarkdownLinkLabel(source),
   ) ?? null;
 }

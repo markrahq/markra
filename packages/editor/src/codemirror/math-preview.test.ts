@@ -173,7 +173,7 @@ describe("mathPreviewPlugin", () => {
       syntaxTreeIterations.filter(
         ({ from, to }) => from === undefined && to === undefined,
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
   });
 
   it("rescans when removing a code fence exposes math syntax", () => {

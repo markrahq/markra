@@ -47,6 +47,31 @@ afterEach(() => {
 });
 
 describe("useCodeMirrorEditorController", () => {
+  it("follows shifted outline entries while the large document summary is pending", () => {
+    const doc = "# Start\n\n" + "Synthetic paragraph.\n\n".repeat(3200) +
+      "# Same\n\n## Same\n\n# Same\n\n# Target";
+    const outline = getMarkdownOutline(doc);
+    const view = createView(doc);
+    const { result } = renderHook(() => useCodeMirrorEditorController());
+    act(() => result.current.handleEditorReady(view));
+    const insert = "# Inserted\n\n";
+    view.dispatch({ changes: { from: 0, insert } });
+    act(() => result.current.selectOutlineItem(outline, 4));
+    expect(view.state.selection.main.head).toBe(insert.length + doc.indexOf("# Target"));
+    act(() => result.current.selectOutlineItem(outline, 3));
+    expect(view.state.selection.main.head).toBe(insert.length + doc.lastIndexOf("# Same"));
+    expect(view.state.doc.toString()).toBe(insert + doc);
+  });
+
+  it("does not guess a destination when a matching heading was removed", () => {
+    const outline = getMarkdownOutline("# Intro\n\n# Same\n\n# Same");
+    const view = createView("# Intro\n\n# Same");
+    const { result } = renderHook(() => useCodeMirrorEditorController());
+    act(() => result.current.handleEditorReady(view));
+    act(() => result.current.selectOutlineItem(outline, 1));
+    expect(view.state.selection.main.head).toBe(0);
+  });
+
   it.each([
     ["Setext", "[42]\n---"],
     ["quoted", "> ### **Quoted**"],
@@ -60,11 +85,11 @@ describe("useCodeMirrorEditorController", () => {
     const outline = getMarkdownOutline(doc);
     const anchors = result.current.getHeadingAnchors();
 
-    act(() => result.current.selectOutlineItem(outline[outline.length - 1]!, outline.length - 1));
+    act(() => result.current.selectOutlineItem(outline, outline.length - 1));
     expect(view.state.selection.main.head).toBe(doc.lastIndexOf("# End"));
     expect(outline).toHaveLength(heading.includes("[42]") && heading.includes("Quoted") ? 5 : 4);
-    outline.forEach((item, index) => {
-      act(() => result.current.selectOutlineItem(item, index));
+    outline.forEach((_item, index) => {
+      act(() => result.current.selectOutlineItem(outline, index));
       expect(view.state.selection.main.head).toBe(anchors[index]?.from);
     });
     expect(view.state.selection.main.head).toBe(doc.lastIndexOf("# End"));

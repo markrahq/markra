@@ -18,6 +18,7 @@ import {
   normalizedExternalAutolinkUrl,
   type SearchRange,
 } from "@markra/shared";
+import { editedTextLine } from "./changes.ts";
 import { findCodeMirrorMathRanges } from "./math-preview.ts";
 import {
   focusVisualTableCell,
@@ -237,9 +238,22 @@ export function updateCodeMirrorHeadingAnchors(
       refresh = true;
     }
   });
-  if (refresh) return readCodeMirrorHeadingAnchors(state);
+  let replacement: AiHeadingAnchor | undefined;
+  if (refresh) {
+    const line = editedTextLine({ startState, state, changes });
+    if (!line) return readCodeMirrorHeadingAnchors(state);
+    if (atxHeadingLinePattern.test(line.text)) {
+      // Empty headings are omitted. Adding or removing an entry changes outline indices.
+      const [parsed] = getMarkdownHeadings(line.text);
+      if (!parsed || !headings.some((heading) => heading.from === line.from)) {
+        return readCodeMirrorHeadingAnchors(state);
+      }
+      replacement = { from: line.from, to: line.to, level: parsed.level, title: parsed.title };
+    }
+  }
 
   return headings.map((heading) => {
+    if (replacement?.from === heading.from) return replacement;
     const from = changes.mapPos(heading.from, 1);
     const to = changes.mapPos(heading.to, -1);
     return from === heading.from && to === heading.to

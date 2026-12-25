@@ -264,6 +264,26 @@ describe("MarkdownFileTreeDrawer", () => {
     expect(deployFolderLabel).toHaveAttribute("data-ai-workspace-folder-label-relative-path", "deploy");
   });
 
+  it("reuses unchanged outline rows across unrelated drawer updates", () => {
+    const level = vi.fn(() => 1);
+    const props = {
+      currentPath: null,
+      files: [],
+      open: true,
+      outlineItems: [{ get level() { return level(); }, title: "Synthetic heading" }],
+      rootName: "Synthetic folder",
+      onOpenFile: vi.fn(),
+      onSelectOutlineItem: vi.fn()
+    };
+    const { rerender } = render(<MarkdownFileTreeDrawer {...props} />);
+    level.mockClear();
+    rerender(<MarkdownFileTreeDrawer {...props} width={320} />);
+    expect(level).not.toHaveBeenCalled();
+
+    rerender(<MarkdownFileTreeDrawer {...props} activeOutlineIndex={0} />);
+    expect(screen.getByRole("button", { name: "Synthetic heading" })).toHaveAttribute("aria-current", "location");
+  });
+
   it("shows file and outline panels together", () => {
     const { container } = render(
       <MarkdownFileTreeDrawer

@@ -865,6 +865,7 @@ function WorkspaceApp() {
     openTreeMarkdownFileInBackground,
     openTreeMarkdownFile,
     outlineItems,
+    visualBlocked,
     replaceOpenDocumentFile,
     replaceMovedOpenDocumentFile,
     recentFiles: recentMarkdownFiles,
@@ -1038,10 +1039,7 @@ function WorkspaceApp() {
   } = workspaceSearch;
   const [globalSearchPresentation, setGlobalSearchPresentation] = useState<"dialog" | "sidebar">("dialog");
   const hasOpenDocument = document.open;
-  const largeMarkdownVisualBlocked =
-    hasOpenDocument && !activeImageFile && shouldBlockLargeMarkdownVisual(document.content, {
-      sizeBytes: document.sizeBytes
-    });
+  const largeMarkdownVisualBlocked = hasOpenDocument && !activeImageFile && visualBlocked;
   largeMarkdownVisualBlockedRef.current = largeMarkdownVisualBlocked;
   const startupSettingsReady =
     appLanguage.ready &&
@@ -3223,11 +3221,14 @@ function WorkspaceApp() {
       sideVisualEditorRef.current = readyEditor;
     }
   }, []);
-  const handleSelectSideOutlineItem = useCallback((item: MarkdownOutlineItem, index: number) => {
-    if (sideVisualEditorRef.current) {
-      selectCodeMirrorOutlineItem(sideVisualEditorRef.current, item, index);
+  const { selectOutlineItem } = editor;
+  const handleSelectOutlineItem = useCallback((_item: MarkdownOutlineItem, index: number) => {
+    if (!sideOutlineItems) {
+      selectOutlineItem(outlineItems, index);
+    } else if (sideVisualEditorRef.current) {
+      selectCodeMirrorOutlineItem(sideVisualEditorRef.current, sideOutlineItems, index);
     }
-  }, []);
+  }, [outlineItems, selectOutlineItem, sideOutlineItems]);
   const documentTabsVisible =
     viewModeChrome.documentTabs &&
     editorPreferences.preferences.showDocumentTabs &&
@@ -4741,9 +4742,9 @@ function WorkspaceApp() {
     <>
       {mainVisualEditorTabs.map((tab) => {
         const tabActive = tab.id === activeTabId;
-        const tabVisualBlocked = shouldBlockLargeMarkdownVisual(tab.content, {
-          sizeBytes: tab.sizeBytes
-        });
+        const tabVisualBlocked = tabActive
+          ? visualBlocked
+          : shouldBlockLargeMarkdownVisual(tab.content, { sizeBytes: tab.sizeBytes });
         if (tabVisualBlocked) {
           if (!tabActive || sourceMode) return null;
 
@@ -5104,7 +5105,7 @@ function WorkspaceApp() {
             onResizeEnd: compactViewport ? undefined : endFileTreeResize,
             onResizeStart: compactViewport ? undefined : startFileTreeResize,
             onSaveFileAsTemplate: handleSaveMarkdownFileAsTemplate,
-            onSelectOutlineItem: sideOutlineItems ? handleSelectSideOutlineItem : editor.selectOutlineItem,
+            onSelectOutlineItem: handleSelectOutlineItem,
             onToggleMarkdownFiles: handleFileTreeToggle,
             onWorkspaceSearchOpen: handleSidebarWorkspaceSearchOpen,
             platform: windowsSelfDrawnChromeEnabled ? "windows" : desktopPlatform
@@ -5348,7 +5349,7 @@ function WorkspaceApp() {
                         readOnly={readOnlyMode}
                         resolveImageSrc={resolveSideDocumentImageSrc}
                         revision={sideDocumentTab.revision}
-                        sizeBytes={sideDocumentTab.sizeBytes}
+                        visualBlocked={sideSummary.visualBlocked}
                         hideHeadingMarkersOnFocus={editorPreferences.preferences.hideHeadingMarkersOnFocus}
                         showCodeBlockLineNumbers={editorPreferences.preferences.showCodeBlockLineNumbers}
                         showLineNumbers={editorPreferences.preferences.showLineNumbers}

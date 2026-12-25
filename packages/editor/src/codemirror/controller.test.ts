@@ -321,6 +321,17 @@ describe("CodeMirror editor controller", () => {
     expect(updated).toEqual(readCodeMirrorHeadingAnchors(transaction.state));
   });
 
+  it("only reparses the edited top-level heading and shifts later anchors", () => {
+    const doc = "# First\n\n## **Sample**\n\n# Last";
+    const view = createView(doc);
+    const anchors = readCodeMirrorHeadingAnchors(view.state);
+    const from = doc.indexOf("Sample");
+    const edit = view.state.update({ changes: { from, to: from + 6, insert: "修改" } });
+    const updated = updateCodeMirrorHeadingAnchors(anchors, view.state, edit.state, edit.changes);
+    expect(updated).toEqual(readCodeMirrorHeadingAnchors(edit.state));
+    expect(updated[0]).toBe(anchors[0]);
+  });
+
   it("refreshes heading anchors when heading source changes", () => {
     const doc = "# Before\n\nBody";
     const view = createView(doc);

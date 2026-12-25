@@ -1,7 +1,12 @@
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { liveMarkdown } from "./index.ts";
+import {
+  codeBlockPreviewPlugin,
+  liveMarkdown,
+  tableFragmentMergePlugin,
+  type MarkraPlugin,
+} from "./index.ts";
 import "./dom.test-support.ts";
 
 const syntaxTreeIterations = vi.hoisted(
@@ -33,14 +38,14 @@ vi.mock("@codemirror/language", async (importOriginal) => {
 
 const views: EditorView[] = [];
 
-function createView(doc: string, paragraphSpacing = 0) {
+function createView(doc: string, paragraphSpacing = 0, plugins: MarkraPlugin[] = []) {
   const parent = document.createElement("div");
   document.body.append(parent);
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc,
-      extensions: [EditorState.allowMultipleSelections.of(true), liveMarkdown({ paragraphSpacing })],
+      extensions: [EditorState.allowMultipleSelections.of(true), liveMarkdown({ paragraphSpacing, plugins })],
     }),
   });
   views.push(view);
@@ -167,6 +172,39 @@ describe("block spacing", () => {
     ).toHaveLength(2);
   });
 
+  it("rebuilds spacing when typing before a heading turns it into prose", () => {
+    const view = createView("## Title\n\nBody", 12);
+    view.dispatch({ changes: { from: 0, insert: "字" }, userEvent: "input.type" });
+    expect(view.dom.querySelectorAll(".cm-markra-heading-spacer")).toHaveLength(0);
+    expect(view.dom.querySelectorAll(".cm-markra-paragraph-spacer")).toHaveLength(1);
+  });
+
+  it("maps an edit inside a multiline paragraph until a heading splits it", () => {
+    const view = createView("First\nMiddle\nLast\n\nNext", 12, [
+      codeBlockPreviewPlugin(), tableFragmentMergePlugin(),
+    ]);
+    syntaxTreeIterations.splice(0);
+    view.dispatch({ changes: { from: 7, to: 9, insert: "字" }, userEvent: "input.type.compose" });
+    expect(syntaxTreeIterations.filter(({ from }) => from === undefined)).toHaveLength(0);
+    view.dispatch({ changes: { from: 6, insert: "## " }, userEvent: "input.type" });
+    expect(view.dom.querySelectorAll(".cm-markra-heading-spacer")).toHaveLength(2);
+    expect(view.dom.querySelectorAll(".cm-markra-paragraph-spacer")).toHaveLength(2);
+  });
+
+  it.each([
+    ["input.type.compose", "字"],
+    ["delete.backward", ""],
+  ])("maps paragraph and fence spacing for %s inside prose", (userEvent, insert) => {
+    const doc = "Sample text\n\n~~~js\n1\n~~~\n\nEnd";
+    const view = createView(doc, 12, [codeBlockPreviewPlugin(), tableFragmentMergePlugin()]);
+    syntaxTreeIterations.splice(0);
+    view.dispatch({ changes: { from: 8, to: 11, insert }, userEvent });
+    expect(syntaxTreeIterations.filter(({ from }) => from === undefined)).toHaveLength(0);
+    const fresh = createView(view.state.doc.toString(), 12, [codeBlockPreviewPlugin(), tableFragmentMergePlugin()]);
+    const rows = (editor: EditorView) => Array.from(editor.contentDOM.children, (row) => row.className);
+    expect(rows(view)).toEqual(rows(fresh));
+  });
+
   it("maps spacing when an inline space cannot change block structure", () => {
     const doc = "# Synthetic heading\n\nEdit here";
     const view = createView(doc, 14);
@@ -182,6 +220,6 @@ describe("block spacing", () => {
       syntaxTreeIterations.filter(
         ({ from, to }) => from === undefined && to === undefined,
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
   });
 });

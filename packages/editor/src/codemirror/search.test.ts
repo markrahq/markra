@@ -31,6 +31,15 @@ afterEach(() => {
 });
 
 describe("CodeMirror search decorations", () => {
+  it("skips redundant clears when edits have already removed the matches", () => {
+    const view = createView();
+    updateCodeMirrorSearchDecorations(view, [{ from: 0, to: 5 }], 0);
+    view.dispatch({ changes: { from: 1, insert: "x" } });
+    const dispatch = vi.spyOn(view, "dispatch");
+    updateCodeMirrorSearchDecorations(view, [], -1);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it("renders matches and distinguishes the active result", () => {
     const view = createView();
 

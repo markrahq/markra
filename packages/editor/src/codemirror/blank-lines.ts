@@ -1,7 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { readCodeMirrorFrontmatter } from "./frontmatter-preview.ts";
+import { frontmatterForState } from "./frontmatter-preview.ts";
 
 const PREFORMATTED_BLOCKS = new Set([
   "BlockMath",
@@ -10,34 +10,12 @@ const PREFORMATTED_BLOCKS = new Set([
   "Frontmatter",
   "HTMLBlock",
 ]);
-const frontmatterCache = new WeakMap<
-  EditorState,
-  ReturnType<typeof readCodeMirrorFrontmatter>
->();
-
-function mayStartWithFrontmatter(state: EditorState) {
-  const prefix = state.sliceDoc(0, 4);
-  const sourceStart = prefix.charCodeAt(0) === 0xfeff
-    ? prefix.slice(1)
-    : prefix;
-  return sourceStart.startsWith("---") ||
-    sourceStart.startsWith("+++") ||
-    sourceStart.startsWith("{");
-}
 
 export function isInsidePreformattedBlock(
   state: EditorState,
   position: number,
 ) {
-  let frontmatter = frontmatterCache.get(state);
-  if (frontmatter === undefined) {
-    // Most documents have no frontmatter. Avoid materializing the full source
-    // on every EditorState while blank-line layout is rebuilt during typing.
-    frontmatter = mayStartWithFrontmatter(state)
-      ? readCodeMirrorFrontmatter(state.doc.toString())
-      : null;
-    frontmatterCache.set(state, frontmatter);
-  }
+  const frontmatter = frontmatterForState(state);
   if (
     frontmatter &&
     position >= frontmatter.contentFrom &&

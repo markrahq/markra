@@ -29,7 +29,7 @@ import {
   mermaidThemeFromElement,
   renderMermaidToSvg,
 } from "../mermaid.ts";
-import { syntaxTreeChanged } from "./changes.ts";
+import { editedTextLine, syntaxTreeChanged } from "./changes.ts";
 import { defineMarkraPlugin } from "./plugin.ts";
 import {
   createMediaViewerEnlargeIcon,
@@ -354,6 +354,7 @@ function createCodeBlockTopGapField(showLineNumbers: boolean) {
   return StateField.define<DecorationSet>({
     create: (state) => codeBlockTopGapDecorations(state, showLineNumbers),
     update(gaps, transaction) {
+      if (editedTextLine(transaction)) return gaps.map(transaction.changes);
       // Background parsing commits a new tree without changing Markdown.
       // Re-scan so blocks discovered after initial load receive their chrome.
       const treeChanged = syntaxTreeChanged(
@@ -876,36 +877,6 @@ function mapMermaidPreviewBlocks(
   }));
 }
 
-function changesTouchMermaidBlocks(
-  transaction: Transaction,
-  blocks: readonly MermaidPreviewBlock[],
-) {
-  let touched = false;
-  transaction.changes.iterChangedRanges((fromA, toA) => {
-    touched ||= blocks.some((block) =>
-      fromA === toA
-        ? fromA > block.from && fromA < block.to
-        : fromA < block.to && toA > block.from
-    );
-  });
-  return touched;
-}
-
-function changesMayAffectMermaidFences(transaction: Transaction) {
-  let mayAffect = false;
-  transaction.changes.iterChanges(
-    (fromA, toA, fromB, _toB, inserted) => {
-      if (fromA < toA || /[`~\r\n]/u.test(inserted.toString())) {
-        mayAffect = true;
-        return;
-      }
-      const line = transaction.state.doc.lineAt(fromB);
-      mayAffect ||= /^\s*(?:`{3,}|~{3,})/u.test(line.text);
-    },
-  );
-  return mayAffect;
-}
-
 function revealedMermaidBlocksKey(
   state: EditorState,
   focused: boolean,
@@ -974,11 +945,7 @@ function createMermaidPreviewField(
         };
       }
 
-      if (
-        treeChanged ||
-        changesTouchMermaidBlocks(transaction, previous.blocks) ||
-        changesMayAffectMermaidFences(transaction)
-      ) {
+      if (!editedTextLine(transaction)) {
         return createMermaidPreviewState(
           transaction.state,
           focused,

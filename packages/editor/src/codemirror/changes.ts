@@ -19,6 +19,40 @@ function onlyInsertsPlainText(
   return plainInsertion;
 }
 
+function textBlockAtLine(state: EditorState, from: number, to: number) {
+  const tree = syntaxTree(state);
+  // A partial parse can gain or lose unrelated blocks in the same transaction.
+  if (tree.length !== state.doc.length) return null;
+  const line = state.doc.lineAt(from);
+  if (to > line.to) return null;
+  const block = tree.topNode.childAfter(line.from);
+  if (!block || block.from > line.from || block.to < line.to) return null;
+  return block.name === "Paragraph" || /^ATXHeading[1-6]$/u.test(block.name) ? block : null;
+}
+
+// One line may be part of a multiline paragraph. Reuse positions only if
+// both complete trees agree on its type and boundaries after the edit.
+export function editedTextLine(
+  change: Pick<Transaction, "startState" | "state" | "changes"> & { reconfigured?: boolean },
+) {
+  if (change.reconfigured) return null;
+  let count = 0;
+  let position = -1;
+  change.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+    count += 1;
+    if (count > 1) return;
+    const before = textBlockAtLine(change.startState, fromA, toA);
+    if (!before) return;
+    const after = textBlockAtLine(change.state, fromB, toB);
+    if (
+      after?.name === before.name &&
+      after.from === before.from &&
+      after.to - before.to === toB - toA
+    ) position = fromB;
+  });
+  return count === 1 && position >= 0 ? change.state.doc.lineAt(position) : null;
+}
+
 export function syntaxTreeChanged(
   startState: EditorState,
   state: EditorState,

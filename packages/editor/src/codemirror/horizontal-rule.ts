@@ -1,7 +1,7 @@
 import { Decoration, EditorView, WidgetType, type EditorView as CodeMirrorView } from "@codemirror/view";
 import { defineMarkraPlugin } from "./plugin.ts";
 import { markraRenderer } from "./renderers.ts";
-import { readCodeMirrorFrontmatter } from "./frontmatter-preview.ts";
+import { frontmatterForState } from "./frontmatter-preview.ts";
 
 class HorizontalRuleWidget extends WidgetType {
   constructor(readonly from: number) {
@@ -52,9 +52,7 @@ export function horizontalRulePlugin() {
         id: "markra.horizontal-rule",
         nodeNames: ["HorizontalRule"],
         render(context) {
-          const frontmatter = readCodeMirrorFrontmatter(
-            context.state.doc.toString(),
-          );
+          const frontmatter = frontmatterForState(context.state);
           if (
             frontmatter &&
             context.node.from >= frontmatter.from &&
