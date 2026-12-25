@@ -38,8 +38,7 @@ import {
   type NativeMarkdownFile,
   type NativeMarkdownFolderFile
 } from "../lib/tauri";
-import { shouldBlockLargeMarkdownVisual } from "../lib/large-markdown";
-import { scheduleMarkdownSummaryIdle, shouldDeferMarkdownSummary } from "../lib/markdown-summary";
+import { markdownSummaryMode, scheduleMarkdownSummaryIdle } from "../lib/markdown-summary";
 import {
   measureAppPerformance,
   measureAppPerformanceAsync
@@ -140,14 +139,14 @@ export function useMarkdownSummary(
   document: DocumentState | null,
   tabId: string | null,
   cache?: Map<string, TabMarkdownSummary>
-): MarkdownDocumentSummary {
+) {
   const [lastSummary, setLastSummary] = useState<(MarkdownDocumentSummary & { documentKey: string }) | null>(null);
   const { content, dirty, name, path, revision, sizeBytes } = document ?? {};
   const documentKey = `${tabId ?? "no-active-tab"}:${revision}`;
-  const mode = useMemo(() => {
-    if (content === undefined || shouldBlockLargeMarkdownVisual(content, { sizeBytes })) return "blocked";
-    return shouldDeferMarkdownSummary(content, { sizeBytes }) ? "idle" : "immediate";
-  }, [content, sizeBytes]);
+  const mode = useMemo(
+    () => content === undefined ? "blocked" : markdownSummaryMode(content, { sizeBytes }),
+    [content, sizeBytes]
+  );
   const cached = tabId ? cache?.get(tabId) : undefined;
   const summarize = useCallback(() => {
     if (content === undefined || revision === undefined || mode === "blocked") return emptyMarkdownDocumentSummary;
@@ -185,10 +184,11 @@ export function useMarkdownSummary(
     };
   }, [cached, content, dirty, documentKey, mode, revision, summarize]);
 
-  if (immediate) return immediate;
-  // Keep the last completed outline visible during edits, but never across documents.
-  if (cached && (cached.revision === revision || cached.content === content)) return cached.summary;
-  return lastSummary?.documentKey === documentKey ? lastSummary : emptyMarkdownDocumentSummary;
+  // Only the summary can lag behind typing. The editor limit must reflect the current content.
+  const previous = cached && (cached.revision === revision || cached.content === content)
+    ? cached.summary
+    : lastSummary?.documentKey === documentKey ? lastSummary : emptyMarkdownDocumentSummary;
+  return { ...(immediate ?? previous), visualBlocked: mode === "blocked" };
 }
 
 type UseMarkdownDocumentOptions = {
@@ -403,7 +403,7 @@ export function useMarkdownDocument({
   const tabMarkdownSummariesRef = useRef<Map<string, TabMarkdownSummary> | null>(null);
   if (tabMarkdownSummariesRef.current === null) tabMarkdownSummariesRef.current = new Map();
   const tabMarkdownSummaries = tabMarkdownSummariesRef.current;
-  const { outlineItems, wordCount } = useMarkdownSummary(document, activeTabId, tabMarkdownSummaries);
+  const { outlineItems, visualBlocked, wordCount } = useMarkdownSummary(document, activeTabId, tabMarkdownSummaries);
 
   useEffect(() => {
     const openTabIds = new Set(tabs.map((tab) => tab.id));
@@ -2474,6 +2474,7 @@ export function useMarkdownDocument({
     saveMarkdownTab,
     selectMarkdownTab,
     selectWorkspaceSession,
+    visualBlocked,
     workspaceSessionId,
     wordCount
   };

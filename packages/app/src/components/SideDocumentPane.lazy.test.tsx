@@ -59,6 +59,7 @@ describe("SideDocumentPane source editor loading", () => {
     const props = {
       bodyFontSize: 16,
       content: "# Source",
+      visualBlocked: false,
       contentWidth: "default" as const,
       contentWidthPx: null,
       editorFontFamily: { family: null, source: "theme" } as const,
@@ -95,7 +96,9 @@ describe("SideDocumentPane source editor loading", () => {
     });
     await waitFor(() => expect(sourceEditorModule.loads).toBe(1));
 
-    rerender(<SideDocumentPane {...props} mode="source" />);
+    rerender(<SideDocumentPane {...props} visualBlocked />);
+    expect(screen.getByTestId("large-markdown-notice")).toBeInTheDocument();
+    rerender(<SideDocumentPane {...props} visualBlocked mode="source" />);
 
     expect(await screen.findByRole("textbox", { name: "Markdown source" })).toHaveTextContent("# Source");
     expect(sourceEditorModule.loads).toBe(1);
@@ -111,6 +114,7 @@ describe("SideDocumentPane source editor loading", () => {
       <SideDocumentPane
         bodyFontSize={16}
         content="# Synthetic source"
+        visualBlocked={false}
         contentWidth="default"
         contentWidthPx={null}
         editorFontFamily={{ family: null, source: "theme" }}

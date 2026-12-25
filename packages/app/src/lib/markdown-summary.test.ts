@@ -1,28 +1,28 @@
 import {
   markdownSummaryDeferredLimitBytes,
   markdownSummaryDeferredLimitChars,
-  shouldDeferMarkdownSummary
+  markdownSummaryMode
 } from "./markdown-summary";
 
 describe("markdown summary scheduling", () => {
   it("defers summaries for medium documents below the visual rendering limit", () => {
     expect(markdownSummaryDeferredLimitBytes).toBe(64_000);
     expect(markdownSummaryDeferredLimitChars).toBe(64_000);
-    expect(shouldDeferMarkdownSummary("# Small", {
+    expect(markdownSummaryMode("# Small", {
       sizeBytes: markdownSummaryDeferredLimitBytes - 1
-    })).toBe(false);
-    expect(shouldDeferMarkdownSummary("# Medium", {
+    })).toBe("immediate");
+    expect(markdownSummaryMode("# Medium", {
       sizeBytes: markdownSummaryDeferredLimitBytes
-    })).toBe(true);
-    expect(shouldDeferMarkdownSummary("x".repeat(markdownSummaryDeferredLimitChars))).toBe(true);
-    expect(shouldDeferMarkdownSummary("# Synthetic issue", {
+    })).toBe("idle");
+    expect(markdownSummaryMode("x".repeat(markdownSummaryDeferredLimitChars))).toBe("idle");
+    expect(markdownSummaryMode("# Synthetic issue", {
       sizeBytes: 254_775
-    })).toBe(true);
+    })).toBe("idle");
   });
 
   it("does not defer summaries for documents blocked from visual rendering", () => {
-    expect(shouldDeferMarkdownSummary("# Large", {
+    expect(markdownSummaryMode("# Large", {
       sizeBytes: 1_000_000
-    })).toBe(false);
+    })).toBe("blocked");
   });
 });

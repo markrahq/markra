@@ -9,17 +9,17 @@ type MarkdownSummaryMetadata = {
   sizeBytes?: number | null;
 };
 
-export function shouldDeferMarkdownSummary(
+export function markdownSummaryMode(
   content: string,
   metadata: MarkdownSummaryMetadata = {}
 ) {
-  if (shouldBlockLargeMarkdownVisual(content, metadata)) return false;
+  if (shouldBlockLargeMarkdownVisual(content, metadata)) return "blocked";
 
   if (metadata.sizeBytes !== undefined && metadata.sizeBytes !== null) {
-    return metadata.sizeBytes >= markdownSummaryDeferredLimitBytes;
+    return metadata.sizeBytes >= markdownSummaryDeferredLimitBytes ? "idle" : "immediate";
   }
 
-  return content.length >= markdownSummaryDeferredLimitChars;
+  return content.length >= markdownSummaryDeferredLimitChars ? "idle" : "immediate";
 }
 
 type ScheduledMarkdownSummaryCallback = () => unknown;

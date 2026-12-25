@@ -158,17 +158,20 @@ function selectionAnchor(view: EditorView): SelectionAnchor | null {
 
 export function selectCodeMirrorOutlineItem(
   view: EditorView,
-  targetItem: MarkdownOutlineItem,
+  outline: readonly MarkdownOutlineItem[],
   targetIndex: number,
 ) {
-  const target = readCodeMirrorHeadingAnchors(view.state)
-    .filter((heading) => heading.title)
-    .find(
-      (heading, index) =>
-        index === targetIndex &&
-        heading.level === targetItem.level &&
-        heading.title === targetItem.title,
-    );
+  const item = outline[targetIndex];
+  if (!item) return;
+  // Deferred outlines can lag behind insertions. Match by occurrence only
+  // while the number of same-level, same-title headings is unchanged.
+  const matches = (heading: MarkdownOutlineItem) =>
+    heading.level === item.level && heading.title === item.title;
+  const displayed = outline.filter(matches);
+  const current = readCodeMirrorHeadingAnchors(view.state).filter(matches);
+  const target = current.length === displayed.length
+    ? current[displayed.indexOf(item)]
+    : undefined;
   if (target) {
     view.dispatch({
       effects: EditorView.scrollIntoView(target.from, { y: "start" }),
@@ -532,9 +535,9 @@ export function useCodeMirrorEditorController() {
   );
 
   const selectOutlineItem = useCallback(
-    (targetItem: MarkdownOutlineItem, targetIndex: number) => {
+    (outline: readonly MarkdownOutlineItem[], targetIndex: number) => {
       if (viewRef.current) {
-        selectCodeMirrorOutlineItem(viewRef.current, targetItem, targetIndex);
+        selectCodeMirrorOutlineItem(viewRef.current, outline, targetIndex);
       }
     },
     [],

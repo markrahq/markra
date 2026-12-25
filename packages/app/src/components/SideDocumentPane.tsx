@@ -5,7 +5,6 @@ import type { EditorContentWidth } from "../lib/editor-width";
 import type { EditorFontFamilyPreference } from "../lib/editor-font";
 import type { EditorTheme, ExtendedSyntaxPreferences, TableColumnWidthModePreference } from "../lib/settings/app-settings";
 import type { MarkdownDocumentLinkFile } from "../lib/document-links";
-import { shouldBlockLargeMarkdownVisual } from "../lib/large-markdown";
 import { LazyMarkdownSourceEditor } from "./LazyMarkdownSourceEditor";
 import { LargeMarkdownNotice } from "./LargeMarkdownNotice";
 import { MarkdownPaper, type MarkdownPaperProps } from "./MarkdownPaper";
@@ -30,7 +29,7 @@ type SideDocumentPaneProps = {
   readOnly?: boolean;
   resolveImageSrc?: (src: string) => string;
   revision: number;
-  sizeBytes?: number;
+  visualBlocked: boolean;
   hideHeadingMarkersOnFocus?: boolean;
   showCodeBlockLineNumbers?: boolean;
   showLineNumbers?: boolean;
@@ -77,7 +76,7 @@ export function SideDocumentPane({
   readOnly = false,
   resolveImageSrc,
   revision,
-  sizeBytes,
+  visualBlocked,
   hideHeadingMarkersOnFocus = false,
   showCodeBlockLineNumbers = true,
   showLineNumbers = false,
@@ -100,7 +99,6 @@ export function SideDocumentPane({
   onFocus
 }: SideDocumentPaneProps) {
   const label = (key: Parameters<typeof t>[1]) => t(language, key);
-  const visualBlocked = mode === "visual" && shouldBlockLargeMarkdownVisual(content, { sizeBytes });
 
   return (
     <section

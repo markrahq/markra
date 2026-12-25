@@ -1115,6 +1115,49 @@ describe("CodeMirrorPaperSurface", () => {
     }));
   });
 
+  it("preserves a large document across typing, IME replacements and repeated deletion", async () => {
+    const tail = "\n\n" + ("合成段落".repeat(25) + "\n\n").repeat(2000) + "## End";
+    const onEditorReady = vi.fn();
+    const onMarkdownChange = vi.fn();
+    render(
+      <CodeMirrorPaperSurface
+        autoFocus={false}
+        initialContent={"Edit" + tail}
+        onEditorReady={onEditorReady}
+        onMarkdownChange={onMarkdownChange}
+      />,
+    );
+    const view = onEditorReady.mock.calls[0]?.[0] as EditorView;
+    view.focus();
+    const replace = (from: number, insert: string, userEvent: string) => {
+      view.dispatch({
+        changes: { from, to: view.state.doc.line(1).to, insert },
+        selection: { anchor: from + insert.length },
+        userEvent,
+      });
+    };
+    act(() => {
+      for (const letter of "abc") replace(view.state.doc.line(1).to, letter, "input.type");
+    });
+    expect(onMarkdownChange).toHaveBeenLastCalledWith("Editabc" + tail);
+    onMarkdownChange.mockClear();
+    fireEvent.compositionStart(view.contentDOM);
+    act(() => {
+      for (const input of ["z", "zh", "zhong", "中"]) replace(7, input, "input.type.compose");
+    });
+    expect(onMarkdownChange).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.compositionEnd(view.contentDOM, { data: "中" });
+    });
+    expect(onMarkdownChange).toHaveBeenCalledExactlyOnceWith("Editabc中" + tail);
+    act(() => {
+      for (let from = 7; from >= 4; from -= 1) replace(from, "", "delete.backward");
+    });
+    expect(view.state.selection.main.head).toBe(4);
+    expect(view.state.doc.toString()).toBe("Edit" + tail);
+    expect(onMarkdownChange).toHaveBeenLastCalledWith("Edit" + tail);
+  });
+
   it("publishes IME text once after composition ends", async () => {
     const onEditorReady = vi.fn();
     const onMarkdownChange = vi.fn();

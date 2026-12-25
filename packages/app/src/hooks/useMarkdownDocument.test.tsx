@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useMarkdownDocument } from "./useMarkdownDocument";
 import { appLogger } from "../lib/app-logger";
+import { largeMarkdownVisualLimitLines } from "../lib/large-markdown";
 import {
   destroyNativeWindow,
   listNativeEditorWindowRestoreStates,
@@ -852,6 +853,7 @@ describe("useMarkdownDocument", () => {
       name: "big.md",
       sizeBytes: 1_000_001
     });
+    expect(result.current.visualBlocked).toBe(true);
     expect(result.current.outlineItems).toEqual([]);
     expect(result.current.wordCount).toBe(0);
     expect(markdownHelperMocks.getMarkdownOutline).not.toHaveBeenCalled();
@@ -941,6 +943,23 @@ describe("useMarkdownDocument", () => {
     expect(markdownHelperMocks.getWordCount).toHaveBeenCalledWith(mediumContent);
     expect(result.current.outlineItems).toEqual(outlineItems);
     expect(result.current.wordCount).toBe(4);
+  });
+
+  it("updates the visual limit with each edit even while the summary is deferred", () => {
+    const { result } = renderHook(() => useMarkdownDocument({
+      getCurrentMarkdown: (content) => content,
+      onTreeRootFromFilePath: vi.fn(),
+      onTreeRootFromFolderPath: vi.fn(),
+      preferencesReady: false,
+      restoreWorkspaceOnStartup: false
+    }));
+    const content = "Line\n".repeat(largeMarkdownVisualLimitLines - 2);
+    act(() => result.current.handleMarkdownChange(content));
+    expect(result.current.visualBlocked).toBe(false);
+    act(() => result.current.handleMarkdownChange(content + "\n"));
+    expect(result.current.visualBlocked).toBe(true);
+    act(() => result.current.handleMarkdownChange(content));
+    expect(result.current.visualBlocked).toBe(false);
   });
 
   it("summarizes only the latest large document edit after typing pauses", () => {
