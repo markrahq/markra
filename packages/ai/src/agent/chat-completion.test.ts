@@ -55,6 +55,91 @@ describe("chatCompletion", () => {
     }), expect.any(Function));
   });
 
+  it("streams Nodecode text, reasoning and tool arguments through the compatible transport", async () => {
+    const config = createDefaultAiSettings().providers.find((item) => item.id === "nodecode");
+    expect(config).toBeDefined();
+    if (!config) throw new Error("Missing Nodecode provider");
+    const onDelta = vi.fn();
+    const onThinkingDelta = vi.fn();
+    const streamTransport = vi.fn(async (_request, onChunk) => {
+      const events = [
+        { choices: [{ delta: { reasoning_content: "Mock reasoning" } }] },
+        { choices: [{ delta: { content: "Mock answer" } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 0, id: "mock-call", function: { name: "read_document", arguments: "{" } }] } }] },
+        { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: "}" } }] }, finish_reason: "tool_calls" }] }
+      ];
+      const stream = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n";
+      onChunk(stream.slice(0, 37));
+      onChunk(stream.slice(37));
+      return { status: 200 };
+    });
+
+    await expect(chatCompletionStream(
+      { ...config, apiKey: "sk-nc-mock" },
+      "nodecode-cyber-v1",
+      [{ role: "user", content: "Read the mock document." }],
+      { onDelta, onThinkingDelta, streamTransport, thinkingEnabled: true }
+    )).resolves.toEqual({
+      content: "Mock answer",
+      finishReason: "toolUse",
+      toolCalls: [{ id: "mock-call", name: "read_document", arguments: {} }]
+    });
+    expect(onDelta).toHaveBeenCalledWith("Mock answer");
+    expect(onThinkingDelta).toHaveBeenCalledWith("Mock reasoning");
+    expect(streamTransport).toHaveBeenCalledWith(expect.objectContaining({
+      url: "https://api.nodecode.ai/v1/chat/completions",
+      headers: { Authorization: "Bearer sk-nc-mock", "content-type": "application/json" },
+      body: expect.stringContaining('"reasoning_effort":"high"')
+    }), expect.any(Function));
+  });
+
+  it("forwards Nodecode reasoning_effort high, none, and omitted through the AI SDK route", async () => {
+    const config = createDefaultAiSettings().providers.find((item) => item.id === "nodecode");
+    expect(config).toBeDefined();
+    if (!config) throw new Error("Missing Nodecode provider");
+
+    const runWithThinking = async (thinkingEnabled?: boolean) => {
+      const capturedBodies: Record<string, unknown>[] = [];
+      const onDelta = vi.fn();
+      const onThinkingDelta = vi.fn();
+      const streamTransport = vi.fn(async (request, onChunk) => {
+        capturedBodies.push(JSON.parse(request.body) as Record<string, unknown>);
+        const events = [
+          ...(thinkingEnabled === true
+            ? [{ id: "chatcmpl-1", object: "chat.completion.chunk", choices: [{ index: 0, delta: { reasoning_content: "Step 1" } }] }]
+            : []),
+          { id: "chatcmpl-1", object: "chat.completion.chunk", choices: [{ index: 0, delta: { content: "Done" } }] },
+          { id: "chatcmpl-1", object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }
+        ];
+        onChunk(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n");
+        return { status: 200 };
+      });
+      const fallbackTransport = vi.fn();
+
+      const result = await chatCompletionStream(
+        { ...config, apiKey: "sk-nc-mock" },
+        "nodecode-cyber-v1",
+        [{ role: "user", content: "Reply Done." }],
+        { fallbackTransport, onDelta, onThinkingDelta, streamTransport, thinkingEnabled, useVercelAiSdk: true }
+      );
+      return { body: capturedBodies[0], onDelta, onThinkingDelta, result };
+    };
+
+    const enabled = await runWithThinking(true);
+    expect(enabled.result.content).toBe("Done");
+    expect(enabled.onThinkingDelta).toHaveBeenCalledWith("Step 1");
+    expect(enabled.body).toMatchObject({ model: "nodecode-cyber-v1", reasoning_effort: "high" });
+
+    const disabled = await runWithThinking(false);
+    expect(disabled.result.content).toBe("Done");
+    expect(disabled.onThinkingDelta).not.toHaveBeenCalled();
+    expect(disabled.body).toMatchObject({ model: "nodecode-cyber-v1", reasoning_effort: "none" });
+
+    const unspecified = await runWithThinking(undefined);
+    expect(unspecified.result.content).toBe("Done");
+    expect(unspecified.body).not.toHaveProperty("reasoning_effort");
+  });
+
   it("sends a native POST request and parses the provider response", async () => {
     const transport = vi.fn().mockResolvedValue({
       body: {

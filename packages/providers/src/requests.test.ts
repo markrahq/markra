@@ -39,6 +39,41 @@ describe("AI provider requests", () => {
     });
   });
 
+  it("discovers Nodecode models through the compatible authenticated models endpoint", async () => {
+    const config = createDefaultAiSettings().providers.find((item) => item.id === "nodecode");
+    expect(config).toBeDefined();
+    if (!config) throw new Error("Missing Nodecode provider");
+    const transport = vi.fn().mockResolvedValue({
+      status: 200,
+      body: {
+        object: "list",
+        data: [
+          { id: "nodecode-cyber-v1", name: "Cyber v1 (security model)", object: "model", kind: "chat" },
+          { id: "nodecode-image-v1", name: "Image v1 (image model)", object: "model", kind: "image" }
+        ]
+      }
+    });
+    await expect(fetchAiProviderModels({ ...config, apiKey: "sk-nc-mock" }, transport)).resolves.toEqual([
+      {
+        capabilities: ["text", "vision", "reasoning", "tools"],
+        enabled: true,
+        id: "nodecode-cyber-v1",
+        name: "Cyber v1 (security model)"
+      },
+      {
+        capabilities: ["image"],
+        enabled: true,
+        id: "nodecode-image-v1",
+        name: "Image v1 (image model)"
+      }
+    ]);
+    expect(transport).toHaveBeenCalledWith({
+      method: "GET",
+      url: "https://api.nodecode.ai/v1/models",
+      headers: { Authorization: "Bearer sk-nc-mock" }
+    });
+  });
+
   it("ships mainstream providers by default", () => {
     const settings = createDefaultAiSettings();
     const providerIds = settings.providers.map((item) => item.id);

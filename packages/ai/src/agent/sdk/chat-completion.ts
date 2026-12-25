@@ -435,7 +435,10 @@ function normalizeAzureOpenAiBaseUrl(baseUrl: string) {
 }
 
 function canUseAiSdkThinking(provider: AiProviderConfig, model: string, thinkingEnabled: boolean | undefined) {
-  if (thinkingEnabled !== true) return true;
+  if (thinkingEnabled === undefined) return true;
+  if (thinkingEnabled === false) {
+    return provider.id !== "nodecode" || buildAiSdkThinkingProviderOptions(provider, model, thinkingEnabled) !== undefined;
+  }
 
   return buildAiSdkThinkingProviderOptions(provider, model, thinkingEnabled) !== undefined;
 }
@@ -518,9 +521,17 @@ function buildAiSdkThinkingProviderOptions(
   model: string,
   thinkingEnabled: boolean | undefined
 ): AiSdkProviderOptions | undefined {
-  if (thinkingEnabled !== true) return undefined;
+  if (thinkingEnabled === undefined) return undefined;
 
   const providerKind = resolveAiSdkProviderKind(provider);
+  if (providerKind === "openai-compatible" && provider.id === "nodecode") {
+    return {
+      [providerOptionsKey(provider, providerKind)]: {
+        reasoningEffort: thinkingEnabled ? "high" : "none"
+      }
+    };
+  }
+  if (thinkingEnabled !== true) return undefined;
   if (providerKind === "openai-responses") {
     return {
       openai: {

@@ -172,6 +172,19 @@ export const defaultProviderTemplates: AiProviderConfigSeed[] = [
   },
   {
     apiKey: "",
+    baseUrl: "https://api.nodecode.ai/v1",
+    defaultModelId: "nodecode-cyber-v1",
+    enabled: false,
+    id: "nodecode",
+    models: [
+      { capabilities: ["text", "vision", "reasoning", "tools"], enabled: true, id: "nodecode-cyber-v1", name: "Nodecode Cyber v1" }
+    ],
+    name: "Nodecode",
+    apiStyle: "openai-compatible",
+    type: "openai-compatible"
+  },
+  {
+    apiKey: "",
     baseUrl: "https://api.together.xyz/v1",
     defaultModelId: "moonshotai/Kimi-K2.6",
     enabled: false,

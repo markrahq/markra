@@ -47,6 +47,9 @@ export function getOpenAiCompatibleThinkingFormat(
   // Omit effort when off: the gateway does not document a portable "none" value across upstreams.
   if (config.id === "orcarouter") return thinkingState === "enabled" ? "reasoning-effort" : null;
 
+  // Nodecode Cyber v1 reasons by default and supports reasoning_effort "high" and "none".
+  if (config.id === "nodecode") return "reasoning-effort";
+
   const normalizedModel = model.toLowerCase();
   if (config.type === "ollama") return "ollama-think";
 
