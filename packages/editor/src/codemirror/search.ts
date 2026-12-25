@@ -139,6 +139,7 @@ export function updateCodeMirrorSearchDecorations(
   matches: readonly SearchRange[],
   activeIndex: number,
 ) {
+  if (!matches.length && !getCodeMirrorSearchState(view.state).matches.length) return;
   view.dispatch({ effects: setSearchEffect.of({ activeIndex, matches }) });
 }
 

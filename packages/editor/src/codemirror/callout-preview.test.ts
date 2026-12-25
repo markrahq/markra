@@ -1,6 +1,6 @@
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { calloutPreviewPlugin, liveMarkdown } from "./index.ts";
 import "./dom.test-support.ts";
 
@@ -29,6 +29,21 @@ afterEach(() => {
 });
 
 describe("calloutPreviewPlugin", () => {
+  it("avoids looking up every prose line while updating callouts", () => {
+    const source = "> [!NOTE]\n> Detail\n\n" + "Synthetic paragraph.\n".repeat(500);
+    const view = createView(source);
+    const edit = view.state.update({ changes: { from: 0, insert: "Intro\n\n" } });
+    const line = vi.spyOn(edit.newDoc, "line");
+    view.dispatch(edit);
+    expect(line.mock.calls.length).toBeLessThan(500);
+    line.mockRestore();
+    expect(view.state.doc.toString()).toBe("Intro\n\n" + source);
+    for (const editor of [view, createView(view.state.doc.toString())]) {
+      expect(editor.dom.querySelector(".markra-callout-header")?.textContent).toContain("Note");
+      expect(editor.dom.querySelectorAll(".markra-callout-spacer")).toHaveLength(2);
+    }
+  });
+
   it("renders a GitHub alert as a callout without changing Markdown", () => {
     const doc = "> [!WARNING]\n>\n> Synthetic detail\n\nEdit";
     const view = createView(doc);

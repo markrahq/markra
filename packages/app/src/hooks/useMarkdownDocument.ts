@@ -142,7 +142,7 @@ export function useMarkdownSummary(
   cache?: Map<string, TabMarkdownSummary>
 ): MarkdownDocumentSummary {
   const [lastSummary, setLastSummary] = useState<(MarkdownDocumentSummary & { documentKey: string }) | null>(null);
-  const { content, name, path, revision, sizeBytes } = document ?? {};
+  const { content, dirty, name, path, revision, sizeBytes } = document ?? {};
   const documentKey = `${tabId ?? "no-active-tab"}:${revision}`;
   const mode = useMemo(() => {
     if (content === undefined || shouldBlockLargeMarkdownVisual(content, { sizeBytes })) return "blocked";
@@ -170,14 +170,20 @@ export function useMarkdownSummary(
       return;
     }
     let active = true;
-    const cancel = scheduleMarkdownSummaryIdle(() => {
+    const refresh = () => {
       if (active) setLastSummary({ documentKey, ...summarize() });
-    });
+    };
+    // Idle callbacks can run between keystrokes and block the next input with a full parse.
+    let cancelIdle: (() => unknown) | undefined;
+    const schedule = () => { cancelIdle = scheduleMarkdownSummaryIdle(refresh); };
+    const timer = dirty ? window.setTimeout(schedule, 300) : undefined;
+    if (!dirty) schedule();
     return () => {
       active = false;
-      cancel();
+      window.clearTimeout(timer);
+      cancelIdle?.();
     };
-  }, [cached, content, documentKey, mode, revision, summarize]);
+  }, [cached, content, dirty, documentKey, mode, revision, summarize]);
 
   if (immediate) return immediate;
   // Keep the last completed outline visible during edits, but never across documents.

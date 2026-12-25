@@ -782,7 +782,7 @@ export function MarkdownFileTreeDrawer({
     () => outlineRenderItems.filter((item) => item.hasChildren).map((item) => item.key),
     [outlineRenderItems]
   );
-  const label = (key: Parameters<typeof t>[1]) => t(language, key);
+  const label = useCallback((key: Parameters<typeof t>[1]) => t(language, key), [language]);
   const drawerStateClass = open ? "" : "pointer-events-none";
   const drawerContentStateClass = open ? "opacity-100" : "opacity-0";
   const drawerWidthTransitionClassName = resizing
@@ -1312,7 +1312,7 @@ export function MarkdownFileTreeDrawer({
     visibleFileTreeRows
   ]);
 
-  const toggleCollapsedOutlineItem = (outlineKey: string) => {
+  const toggleCollapsedOutlineItem = useCallback((outlineKey: string) => {
     setCollapsedOutlineKeys((current) => {
       const next = new Set(current);
       if (next.has(outlineKey)) {
@@ -1322,7 +1322,7 @@ export function MarkdownFileTreeDrawer({
       }
       return next;
     });
-  };
+  }, []);
 
   const toggleAllOutlineItems = () => {
     if (!outlineExpansionAvailable) return;
@@ -2575,7 +2575,7 @@ export function MarkdownFileTreeDrawer({
     </ol>
   );
 
-  const renderOutline = () => (
+  const outline = useMemo(() => !outlinePanelVisible || !outlinePanelOpen ? null : (
     outlineItems.length > 0 ? (
       <ol className="markdown-file-tree-outline-list m-0 list-none px-2 py-1" aria-label={label("app.documentOutline")}>
         {visibleOutlineItems.map(({ hasChildren, index, item, key }) => {
@@ -2635,7 +2635,10 @@ export function MarkdownFileTreeDrawer({
     ) : (
       <p className="m-0 px-4 py-3 text-[12px] text-(--text-secondary)">{label("app.noHeadings")}</p>
     )
-  );
+  ), [
+    activeOutlineIndex, collapsedOutlineKeys, label, onSelectOutlineItem, outlineItems.length,
+    outlinePanelOpen, outlinePanelVisible, toggleCollapsedOutlineItem, visibleOutlineItems
+  ]);
 
   const renderOutlineLevelMenuItem = (filter: OutlineLevelFilter) => {
     const itemLabel = outlineLevelFilterLabel(filter);
@@ -3304,7 +3307,7 @@ export function MarkdownFileTreeDrawer({
               ) : null}
             {outlinePanelOpen ? (
               <div className="markdown-file-tree-outline-scroll min-h-0 flex-1 overflow-y-auto overscroll-none pb-4">
-                {renderOutline()}
+                {outline}
               </div>
             ) : null}
           </section>

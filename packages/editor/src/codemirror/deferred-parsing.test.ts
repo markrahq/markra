@@ -95,10 +95,21 @@ describe("deferred Markdown parsing", () => {
     );
   });
 
+  it("limits block toolbars to the viewport while keeping all drag targets", () => {
+    const source = `First\n\n${prefix}`;
+    const view = createView(source, codeMirrorBlockDragPlugin(), 3);
+    expect(forceParsing(view, source.length, 1_000)).toBe(true);
+    vi.spyOn(view, "viewport", "get").mockReturnValue({ from: 0, to: 6 });
+    view.dispatch({ changes: { from: 3, insert: "x" }, userEvent: "input.type" });
+    expect(widgetCount(view, "BlockToolbarWidget")).toBe(1);
+    expect(readCodeMirrorBlockRanges(view.state)).toHaveLength(401);
+  });
+
   it("adds block toolbars when background parsing catches up", () => {
     const source = `${prefix}\n\nFinal synthetic paragraph.`;
     const view = createView(source, codeMirrorBlockDragPlugin());
-    const initialCount = widgetCount(view, "BlockToolbarWidget");
+    vi.spyOn(view, "viewport", "get").mockReturnValue({ from: 0, to: source.length });
+    const initialCount = readCodeMirrorBlockRanges(view.state).length;
 
     expect(forceParsing(view, source.length, 1_000)).toBe(true);
     expect(widgetCount(view, "BlockToolbarWidget")).toBeGreaterThan(
@@ -127,9 +138,22 @@ describe("deferred Markdown parsing", () => {
     expect(decorationWidgetNames(view)).toContain("TableFragmentMergeWidget");
   });
 
+  it("only builds fold controls for visible lines after typing", () => {
+    const source = `# First\n\nBody\n\n${prefix}\n\n# Last\n\nBody`;
+    const view = createView(source, foldTogglePlugin(), 10);
+    expect(forceParsing(view, source.length, 1_000)).toBe(true);
+    vi.spyOn(view, "visibleRanges", "get").mockReturnValue([{ from: 0, to: 15 }]);
+    view.dispatch({ changes: { from: 10, insert: "x" }, userEvent: "input.type" });
+    expect(widgetCount(view, "FoldToggleWidget")).toBe(1);
+    expect(view.dom.querySelector(".markra-heading-toggle-button")).not.toBeNull();
+  });
+
   it("adds fold toggles when background parsing catches up", () => {
     const source = `${prefix}\n\n# Final heading\n\nSynthetic body.`;
     const view = createView(source, foldTogglePlugin());
+    vi.spyOn(view, "visibleRanges", "get").mockReturnValue([
+      { from: prefix.length, to: source.length },
+    ]);
 
     expect(decorationWidgetNames(view)).not.toContain("FoldToggleWidget");
     expect(forceParsing(view, source.length, 1_000)).toBe(true);

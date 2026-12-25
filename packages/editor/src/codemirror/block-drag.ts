@@ -482,8 +482,10 @@ class BlockToolbarWidget extends WidgetType {
 function blockDecorationsFromRanges(
   blocks: readonly CodeMirrorBlockRange[],
   labels: CodeMirrorBlockDragLabels,
+  { from, to }: CodeMirrorView["viewport"],
 ) {
-  const decorations = blocks.flatMap((block) => [
+  const visible = blocks.filter((block) => block.from >= from && block.from <= to);
+  const decorations = visible.flatMap((block) => [
     Decoration.line({
       attributes: { "data-markra-block-from": String(block.from) },
     }).range(block.from),
@@ -726,7 +728,7 @@ class BlockDragViewPlugin {
     this.blocks = view.state.facet(EditorState.readOnly)
       ? []
       : readCodeMirrorBlockRanges(view.state);
-    this.decorations = blockDecorationsFromRanges(this.blocks, labels);
+    this.decorations = blockDecorationsFromRanges(this.blocks, labels, view.viewport);
   }
 
   update(update: ViewUpdate) {
@@ -737,11 +739,7 @@ class BlockDragViewPlugin {
       plainTextInputStaysInsideBlocks(update, this.blocks)
     ) {
       this.blocks = mapBlockRanges(this.blocks, update);
-      this.decorations = blockDecorationsFromRanges(this.blocks, this.labels);
-      return;
-    }
-
-    if (
+    } else if (
       update.docChanged ||
       readOnlyChanged ||
       syntaxTreeChanged(update.startState, update.state)
@@ -749,8 +747,10 @@ class BlockDragViewPlugin {
       this.blocks = update.state.facet(EditorState.readOnly)
         ? []
         : readCodeMirrorBlockRanges(update.state);
-      this.decorations = blockDecorationsFromRanges(this.blocks, this.labels);
+    } else if (!update.viewportChanged) {
+      return;
     }
+    this.decorations = blockDecorationsFromRanges(this.blocks, this.labels, update.view.viewport);
   }
 }
 

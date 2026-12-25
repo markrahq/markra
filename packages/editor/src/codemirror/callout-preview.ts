@@ -56,13 +56,17 @@ function blockquoteContent(line: string) {
 function readCodeMirrorCallouts(state: CodeMirrorState) {
   const callouts: CodeMirrorCallout[] = [];
 
-  for (let lineNumber = 1; lineNumber <= state.doc.lines; lineNumber += 1) {
-    const line = state.doc.line(lineNumber);
-    const quote = blockquoteContent(line.text);
+  let lineNumber = 0;
+  let nextCandidate = 1;
+  for (const text of state.doc.iterLines()) {
+    lineNumber += 1;
+    if (lineNumber < nextCandidate) continue;
+    const quote = blockquoteContent(text);
     const marker = quote ? parseMarkdownCalloutMarker(quote.content) : null;
     if (!quote || !marker) continue;
 
-    const markerOffset = line.text.indexOf(marker.source, quote.prefix.length);
+    const line = state.doc.line(lineNumber);
+    const markerOffset = text.indexOf(marker.source, quote.prefix.length);
     if (markerOffset < 0) continue;
     const lineFroms = [line.from];
     let to = line.to;
@@ -83,7 +87,7 @@ function readCodeMirrorCallouts(state: CodeMirrorState) {
       markerTo: line.from + markerOffset + marker.source.length,
       to,
     });
-    lineNumber = continuationLine - 1;
+    nextCandidate = continuationLine;
   }
 
   return callouts;
@@ -187,7 +191,7 @@ class CalloutSpacerWidget extends WidgetType {
 function buildCalloutDecorations(view: CodeMirrorView) {
   const ranges: Range<Decoration>[] = [];
 
-  for (const callout of readCodeMirrorCallouts(view.state)) {
+  for (const callout of view.state.field(calloutField)) {
     const active = selectionTouchesCallout(view, callout);
     for (const [index, lineFrom] of callout.lineFroms.entries()) {
       const positionClasses = [
@@ -218,10 +222,10 @@ function buildCalloutDecorations(view: CodeMirrorView) {
   return Decoration.set(ranges, true);
 }
 
-function buildCalloutSpacingDecorations(state: CodeMirrorState) {
+function buildCalloutSpacingDecorations(callouts: readonly CodeMirrorCallout[]) {
   const ranges: Range<Decoration>[] = [];
 
-  for (const callout of readCodeMirrorCallouts(state)) {
+  for (const callout of callouts) {
     // Margins on a .cm-line can sit outside CodeMirror's measured height map,
     // making pointer coordinates drift after every callout. Block widgets keep
     // the visual spacing and the editor's document geometry synchronized.
@@ -242,13 +246,11 @@ function buildCalloutSpacingDecorations(state: CodeMirrorState) {
   return Decoration.set(ranges, true);
 }
 
-const calloutSpacingField = StateField.define<DecorationSet>({
-  create: buildCalloutSpacingDecorations,
-  provide: (field) => EditorView.decorations.from(field),
-  update(spacing, transaction) {
-    return transaction.docChanged
-      ? buildCalloutSpacingDecorations(transaction.state)
-      : spacing;
+const calloutField = StateField.define<readonly CodeMirrorCallout[]>({
+  create: readCodeMirrorCallouts,
+  provide: (field) => EditorView.decorations.from(field, buildCalloutSpacingDecorations),
+  update(callouts, transaction) {
+    return transaction.docChanged ? readCodeMirrorCallouts(transaction.state) : callouts;
   },
 });
 
@@ -344,7 +346,7 @@ export function calloutPreviewPlugin(
             },
             { decorations: (plugin) => plugin.decorations },
           ),
-          calloutSpacingField,
+          calloutField,
           calloutTheme,
         ]
       : [],

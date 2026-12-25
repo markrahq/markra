@@ -943,6 +943,35 @@ describe("useMarkdownDocument", () => {
     expect(result.current.wordCount).toBe(4);
   });
 
+  it("summarizes only the latest large document edit after typing pauses", () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useMarkdownDocument({
+        getCurrentMarkdown: (content) => content,
+        onTreeRootFromFilePath: vi.fn(),
+        onTreeRootFromFolderPath: vi.fn(),
+        preferencesReady: false,
+        restoreWorkspaceOnStartup: false
+      }));
+      const content = "Synthetic paragraph. ".repeat(4000);
+      markdownHelperMocks.getMarkdownOutline.mockClear();
+      markdownHelperMocks.getWordCount.mockClear();
+      for (const suffix of ["a", "ab", "abc"]) {
+        act(() => result.current.handleMarkdownChange(content + suffix));
+        act(() => vi.advanceTimersByTime(100));
+      }
+      expect(result.current.document.content).toBe(content + "abc");
+      expect(markdownHelperMocks.getMarkdownOutline).not.toHaveBeenCalled();
+      expect(markdownHelperMocks.getWordCount).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(600));
+      expect(markdownHelperMocks.getMarkdownOutline).toHaveBeenCalledExactlyOnceWith(content + "abc");
+      expect(markdownHelperMocks.getWordCount).toHaveBeenCalledExactlyOnceWith(content + "abc");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the previous deferred summary visible while refreshing an edited document", async () => {
     const initialContent = "# Synthetic guide\n\nInitial content.";
     const initialOutlineItems = [{ level: 1, title: "Synthetic guide" }];

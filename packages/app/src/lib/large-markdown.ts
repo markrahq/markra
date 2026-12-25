@@ -7,16 +7,14 @@ type LargeMarkdownVisualMetadata = {
 };
 
 function lineCountAtLeast(content: string, minimumLines: number) {
-  let lines = content.length > 0 ? 1 : 0;
-
-  for (let index = 0; index < content.length; index += 1) {
-    if (content.charCodeAt(index) !== 10) continue;
-
-    lines += 1;
-    if (lines >= minimumLines) return true;
+  if (!content.length) return false;
+  let offset = 0;
+  for (let lines = 1; lines < minimumLines; lines += 1) {
+    const newline = content.indexOf("\n", offset);
+    if (newline < 0) return false;
+    offset = newline + 1;
   }
-
-  return lines >= minimumLines;
+  return true;
 }
 
 export function shouldBlockLargeMarkdownVisual(

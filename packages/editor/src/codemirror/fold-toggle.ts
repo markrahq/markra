@@ -57,15 +57,21 @@ function foldKindAt(state: EditorState, position: number): FoldToggleKind | null
   return null;
 }
 
-function toggleRanges(state: EditorState) {
+function toggleRanges(view: CodeMirrorView) {
+  const { state } = view;
   const ranges: FoldToggleRange[] = [];
-  for (let number = 1; number <= state.doc.lines; number += 1) {
-    const line = state.doc.line(number);
-    const range = foldable(state, line.from, line.to);
-    if (!range) continue;
-    const kind = foldKindAt(state, line.from);
-    if (!kind) continue;
-    ranges.push({ ...range, kind, lineFrom: line.from });
+  let lastLine = 0;
+  // Folded content can split one source line across multiple visible ranges.
+  for (const { from, to } of view.visibleRanges) {
+    const first = Math.max(lastLine + 1, state.doc.lineAt(from).number);
+    lastLine = state.doc.lineAt(to).number;
+    for (let number = first; number <= lastLine; number += 1) {
+      const line = state.doc.line(number);
+      const range = foldable(state, line.from, line.to);
+      if (!range) continue;
+      const kind = foldKindAt(state, line.from);
+      if (kind) ranges.push({ ...range, kind, lineFrom: line.from });
+    }
   }
   return ranges;
 }
@@ -79,11 +85,11 @@ function rangeIsFolded(state: EditorState, range: FoldToggleRange) {
 }
 
 function currentToggleRange(
-  state: EditorState,
+  view: CodeMirrorView,
   lineFrom: number,
   kind: FoldToggleKind,
 ) {
-  return toggleRanges(state).find(
+  return toggleRanges(view).find(
     (range) => range.lineFrom === lineFrom && range.kind === kind,
   ) ?? null;
 }
@@ -93,7 +99,7 @@ function toggleFold(
   lineFrom: number,
   kind: FoldToggleKind,
 ) {
-  const range = currentToggleRange(view.state, lineFrom, kind);
+  const range = currentToggleRange(view, lineFrom, kind);
   if (!range) return false;
   view.dispatch({
     effects: rangeIsFolded(view.state, range)
@@ -156,11 +162,11 @@ class FoldToggleWidget extends WidgetType {
 }
 
 function toggleDecorations(
-  state: EditorState,
+  view: CodeMirrorView,
   labels: FoldToggleLabels,
 ): DecorationSet {
-  const decorations = toggleRanges(state).flatMap((range) => {
-    const collapsed = rangeIsFolded(state, range);
+  const decorations = toggleRanges(view).flatMap((range) => {
+    const collapsed = rangeIsFolded(view.state, range);
     const className = range.kind === "heading"
       ? "markra-heading-toggle-heading"
       : "markra-list-toggle-item";
@@ -188,16 +194,17 @@ class FoldToggleViewPlugin {
   decorations: DecorationSet;
 
   constructor(view: CodeMirrorView, readonly labels: FoldToggleLabels) {
-    this.decorations = toggleDecorations(view.state, labels);
+    this.decorations = toggleDecorations(view, labels);
   }
 
   update(update: ViewUpdate) {
     if (
       update.docChanged ||
+      update.viewportChanged ||
       update.transactions.some((transaction) => transaction.effects.length > 0) ||
       syntaxTreeChanged(update.startState, update.state)
     ) {
-      this.decorations = toggleDecorations(update.state, this.labels);
+      this.decorations = toggleDecorations(update.view, this.labels);
     }
   }
 }
