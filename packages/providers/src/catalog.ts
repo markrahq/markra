@@ -172,6 +172,24 @@ export const defaultProviderTemplates: AiProviderConfigSeed[] = [
   },
   {
     apiKey: "",
+    baseUrl: "https://api.trustedrouter.com/v1",
+    customHeaders: '{"X-Title":"Markra"}',
+    defaultModelId: "deepseek/deepseek-v4-flash",
+    enabled: false,
+    id: "trustedrouter",
+    models: [
+      { capabilities: ["text", "reasoning", "tools"], enabled: true, id: "deepseek/deepseek-v4-flash", name: "DeepSeek V4 Flash" },
+      { capabilities: ["text", "vision", "reasoning", "tools"], enabled: true, id: "openai/gpt-5.6-sol", name: "GPT-5.6 Sol" },
+      { capabilities: ["text", "vision", "reasoning", "tools"], enabled: true, id: "anthropic/claude-opus-5", name: "Claude Opus 5" },
+      { capabilities: ["text", "vision", "reasoning", "tools"], enabled: true, id: "anthropic/claude-sonnet-5", name: "Claude Sonnet 5" },
+      { capabilities: ["text", "vision", "reasoning", "tools"], enabled: true, id: "google/gemini-3.6-flash", name: "Gemini 3.6 Flash" }
+    ],
+    name: "TrustedRouter",
+    apiStyle: "openai-compatible",
+    type: "openai-compatible"
+  },
+  {
+    apiKey: "",
     baseUrl: "https://api.together.xyz/v1",
     defaultModelId: "moonshotai/Kimi-K2.6",
     enabled: false,

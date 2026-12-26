@@ -156,7 +156,10 @@ export function parseAiProviderModels(provider: AiProviderConfig, body: unknown)
     const id = readModelId(apiStyle, record);
     if (!id || seenIds.has(id)) continue;
 
-    const capabilities = inferModelCapabilities(apiStyle, record, id);
+    const capabilities =
+      provider.id === "trustedrouter"
+        ? inferTrustedRouterCapabilities(record, id)
+        : inferModelCapabilities(apiStyle, record, id);
     if (capabilities.length === 0) continue;
 
     seenIds.add(id);
@@ -270,6 +273,27 @@ function inferOpenRouterCapabilities(record: Record<string, unknown>, id: string
   if (supportedParameters.some((parameter) => parameter.toLowerCase().includes("reasoning"))) capabilities.push("reasoning");
   if (supportedParameters.some((parameter) => parameter.toLowerCase().includes("tool"))) capabilities.push("tools");
   if (supportedParameters.some((parameter) => parameter.toLowerCase().includes("web"))) capabilities.push("web");
+
+  return normalizeAiModelCapabilities(capabilities, []);
+}
+
+// TrustedRouter describes every model, so its metadata decides and the id is only read when the metadata is missing.
+function inferTrustedRouterCapabilities(record: Record<string, unknown>, id: string): AiModelCapability[] {
+  const architecture = isRecord(record.architecture) ? record.architecture : undefined;
+  const outputs = architecture?.output_modalities;
+  if (!architecture || !Array.isArray(outputs)) return inferCapabilitiesFromId(id);
+  if (typeof architecture.modality === "string" && isUnsupportedModelCapability(architecture.modality)) return [];
+
+  const inputs = Array.isArray(architecture.input_modalities) ? architecture.input_modalities : [];
+  const parameters = Array.isArray(record.supported_parameters) ? record.supported_parameters : [];
+  const capabilities: AiModelCapability[] = [];
+  if (outputs.includes("image")) capabilities.push("image");
+  if (outputs.includes("text")) {
+    capabilities.push("text");
+    if (inputs.includes("image")) capabilities.push("vision");
+    if (parameters.includes("reasoning_effort") || parameters.includes("reasoning")) capabilities.push("reasoning");
+    if (parameters.includes("tools")) capabilities.push("tools");
+  }
 
   return normalizeAiModelCapabilities(capabilities, []);
 }

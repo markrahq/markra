@@ -39,6 +39,42 @@ describe("AI provider requests", () => {
     });
   });
 
+  it("discovers TrustedRouter models and takes their capabilities from the list instead of the id", async () => {
+    const config = createDefaultAiSettings().providers.find((item) => item.id === "trustedrouter");
+    if (!config) throw new Error("Missing TrustedRouter provider");
+    const record = (id: string, input: string[], output: string[], parameters: string[], modality = `${input.join("+")}->${output.join("+")}`) => ({
+      architecture: { input_modalities: input, modality, output_modalities: output },
+      id,
+      name: id,
+      supported_parameters: parameters
+    });
+    const transport = vi.fn().mockResolvedValue({
+      status: 200,
+      body: {
+        data: [
+          record("mock/new-model", ["text", "image"], ["text"], ["tools", "reasoning", "reasoning_effort"]),
+          record("mock/gpt-5-text-only", ["text"], ["text"], ["max_tokens"]),
+          record("mock/painter", ["text"], ["image"], []),
+          record("mock/vectors", ["text"], ["text"], [], "text->embedding"),
+          record("mock/movies", ["text"], ["video"], []),
+          record("mock/scores", ["text"], ["scores"], [])
+        ]
+      }
+    });
+
+    const models = await fetchAiProviderModels({ ...config, apiKey: "mock-key" }, transport);
+    expect(models.map((model) => [model.id, model.capabilities])).toEqual([
+      ["mock/new-model", ["text", "vision", "reasoning", "tools"]],
+      ["mock/gpt-5-text-only", ["text"]],
+      ["mock/painter", ["image"]]
+    ]);
+    expect(transport).toHaveBeenCalledWith({
+      method: "GET",
+      url: "https://api.trustedrouter.com/v1/models",
+      headers: { Authorization: "Bearer mock-key", "X-Title": "Markra" }
+    });
+  });
+
   it("ships mainstream providers by default", () => {
     const settings = createDefaultAiSettings();
     const providerIds = settings.providers.map((item) => item.id);

@@ -80,6 +80,20 @@ describe("AI chat adapters", () => {
     expect(agent.body).not.toHaveProperty("thinking");
   });
 
+  it("sends the app title and reasoning effort for built-in TrustedRouter requests", () => {
+    const config = createDefaultAiSettings().providers.find((item) => item.id === "trustedrouter");
+    if (!config) throw new Error("Missing TrustedRouter provider");
+    const configured = { ...config, apiKey: "mock-key" };
+    const request = getChatAdapterForProvider(configured).buildRequest(configured, "anthropic/claude-mock", messages, {
+      stream: true,
+      thinkingEnabled: true
+    });
+    expect(request.url).toBe("https://api.trustedrouter.com/v1/chat/completions");
+    expect(request.headers).toEqual({ Authorization: "Bearer mock-key", "content-type": "application/json", "X-Title": "Markra" });
+    expect(request.body).toMatchObject({ model: "anthropic/claude-mock", reasoning_effort: "high" });
+    expect(request.body).not.toHaveProperty("thinking");
+  });
+
   it("builds OpenAI-compatible chat completion requests with JSON headers", () => {
     const request = getChatAdapter("openai-compatible").buildRequest(
       provider({ baseUrl: "https://proxy.example.test/v1", type: "openai-compatible" }),

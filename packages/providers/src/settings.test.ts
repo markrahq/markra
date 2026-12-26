@@ -30,7 +30,7 @@ describe("AI provider settings", () => {
     const { providers: savedProviders, ...selections } = saved;
     expect(settings).toMatchObject(selections);
     expect(settings.providers[0]).toEqual(savedProviders[0]);
-    expect(settings.providers).toHaveLength(2);
+    expect(settings.providers.map((provider) => provider.id)).toEqual(["custom-provider-1", "orcarouter", "trustedrouter"]);
     expect(settings.providers[1]).toMatchObject({
       apiKey: "",
       apiStyle: "openai-compatible",
@@ -61,9 +61,23 @@ describe("AI provider settings", () => {
       }]
     };
     const settings = normalizeAiSettings(saved);
-    expect(settings.providers).toHaveLength(1);
+    expect(settings.providers.filter((provider) => provider.id === "orcarouter")).toHaveLength(1);
     expect(settings.providers[0]).toMatchObject(saved.providers[0]);
     expect(settings.defaultModelId).toBe("mock/model");
+  });
+
+  it("adds disabled TrustedRouter with an editable app title and keeps a saved entry as it is", () => {
+    const template = createDefaultAiSettings().providers.find((provider) => provider.id === "trustedrouter");
+    if (!template) throw new Error("Missing TrustedRouter provider");
+    expect(template).toMatchObject({ apiKey: "", customHeaders: '{"X-Title":"Markra"}', enabled: false, type: "openai-compatible" });
+    expect(template.models.some((model) => model.enabled && model.id === template.defaultModelId)).toBe(true);
+
+    const saved = { ...template, apiKey: "mock-key", customHeaders: "", enabled: true, name: "My gateway" };
+    const settings = normalizeAiSettings({ defaultProviderId: "trustedrouter", providers: [saved] });
+    const kept = settings.providers.filter((provider) => provider.id === "trustedrouter");
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ apiKey: "mock-key", enabled: true, name: "My gateway" });
+    expect(kept[0]).not.toHaveProperty("customHeaders");
   });
 
   it("includes an independent OrcaRouter configuration in each fresh settings object", () => {

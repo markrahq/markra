@@ -31,6 +31,16 @@ describe("provider thinking formats", () => {
     }
   );
 
+  it.each(["anthropic/claude-test", "google/gemini-test", "qwen/qwen3-test", "deepseek/deepseek-v4-test"])(
+    "uses TrustedRouter reasoning effort for %s without upstream-specific thinking fields",
+    (model) => {
+      const config = provider({ id: "trustedrouter", type: "openai-compatible", baseUrl: "https://api.trustedrouter.com/v1" });
+      expect(buildOpenAiCompatibleThinkingRequestOptions(config, model, { thinkingEnabled: true })).toEqual({ reasoning_effort: "high" });
+      expect(buildOpenAiCompatibleThinkingRequestOptions(config, model, { thinkingEnabled: false })).toEqual({});
+      expect(buildOpenAiCompatibleThinkingRequestOptions(config, model, {})).toEqual({});
+    }
+  );
+
   it("resolves OpenAI-compatible thinking formats before request shaping", () => {
     expect(getOpenAiCompatibleThinkingFormat(provider({ type: "ollama" }), "llama3.3", true)).toBe("ollama-think");
     expect(getOpenAiCompatibleThinkingFormat(provider({
