@@ -509,12 +509,28 @@ function overlapsProtectedRange(from: number, to: number, protectedRange: Protec
   return Boolean(protectedRange && from < protectedRange.to && to > protectedRange.from);
 }
 
+// Text node values drop the container prefix ("> ", list indentation) of continuation lines, so
+// their offsets have to be located in the source line instead of counted from the node start.
+function continuationLineOffset(markdown: string, lineStarts: readonly number[], lineIndex: number, lineText: string) {
+  const lineStart = lineStarts[lineIndex];
+  if (lineStart === undefined) return null;
+
+  const nextLineStart = lineStarts[lineIndex + 1];
+  const sourceLine = markdown.slice(lineStart, typeof nextLineStart === "number" ? nextLineStart - 1 : markdown.length);
+  const index = sourceLine.indexOf(lineText);
+
+  return index >= 0 ? lineStart + index : null;
+}
+
 function splitTextNodeLines(markdown: string, text: string, start: number, lineStarts: readonly number[]) {
   const ranges: MarkdownMentionRange[] = [];
+  const firstLineIndex = lineStartIndexForOffset(lineStarts, start);
   let cursor = 0;
 
   text.split("\n").forEach((lineText, lineIndex, lines) => {
-    const from = start + cursor;
+    const from = lineIndex > 0 && lineText
+      ? continuationLineOffset(markdown, lineStarts, firstLineIndex + lineIndex, lineText) ?? start + cursor
+      : start + cursor;
     const to = from + lineText.length;
     if (lineText) {
       const line = lineInfoForOffset(markdown, from, lineStarts);

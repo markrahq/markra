@@ -239,6 +239,33 @@ describe("markdown links", () => {
     ]);
   });
 
+  it("keeps mention ranges on the source text of quote and list continuation lines", () => {
+    const markdown = [
+      "> First line",
+      "> second line",
+      "> third Alpha line",
+      "",
+      "- Item one",
+      "  continues with 中文标题 here",
+      "  and Alpha again"
+    ].join("\n");
+    const mentions = findMarkdownUnlinkedMentions(parseMarkdownMentionRanges(markdown), [
+      { id: "alpha", title: "Alpha" },
+      { id: "zh", title: "中文标题" }
+    ]);
+
+    expect(mentions.map((mention) => ({
+      columnNumber: mention.columnNumber,
+      id: mention.candidate.id,
+      lineNumber: mention.lineNumber,
+      source: markdown.slice(mention.from, mention.to)
+    }))).toEqual([
+      { columnNumber: 9, id: "alpha", lineNumber: 3, source: "Alpha" },
+      { columnNumber: 18, id: "zh", lineNumber: 6, source: "中文标题" },
+      { columnNumber: 7, id: "alpha", lineNumber: 7, source: "Alpha" }
+    ]);
+  });
+
   it("ignores leading frontmatter while finding mentions", () => {
     const markdown = [
       "---",
