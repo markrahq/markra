@@ -511,25 +511,33 @@ function overlapsProtectedRange(from: number, to: number, protectedRange: Protec
 
 // Text node values drop the container prefix ("> ", list indentation) of continuation lines, so
 // their offsets have to be located in the source line instead of counted from the node start.
-function continuationLineOffset(markdown: string, lineStarts: readonly number[], lineIndex: number, lineText: string) {
+function continuationLineOffset(
+  markdown: string,
+  lineStarts: readonly number[],
+  lineIndex: number,
+  lineText: string,
+  nodeEnd: number
+) {
   const lineStart = lineStarts[lineIndex];
-  if (lineStart === undefined) return null;
+  if (lineStart === undefined || lineStart >= nodeEnd) return null;
 
+  // Decoded entities and escapes can match unrelated text in a later inline node.
   const nextLineStart = lineStarts[lineIndex + 1];
-  const sourceLine = markdown.slice(lineStart, typeof nextLineStart === "number" ? nextLineStart - 1 : markdown.length);
+  const lineEnd = nextLineStart === undefined ? nodeEnd : Math.min(nodeEnd, nextLineStart - 1);
+  const sourceLine = markdown.slice(lineStart, lineEnd);
   const index = sourceLine.indexOf(lineText);
 
   return index >= 0 ? lineStart + index : null;
 }
 
-function splitTextNodeLines(markdown: string, text: string, start: number, lineStarts: readonly number[]) {
+function splitTextNodeLines(markdown: string, text: string, start: number, end: number, lineStarts: readonly number[]) {
   const ranges: MarkdownMentionRange[] = [];
   const firstLineIndex = lineStartIndexForOffset(lineStarts, start);
   let cursor = 0;
 
   text.split("\n").forEach((lineText, lineIndex, lines) => {
     const from = lineIndex > 0 && lineText
-      ? continuationLineOffset(markdown, lineStarts, firstLineIndex + lineIndex, lineText) ?? start + cursor
+      ? continuationLineOffset(markdown, lineStarts, firstLineIndex + lineIndex, lineText, end) ?? start + cursor
       : start + cursor;
     const to = from + lineText.length;
     if (lineText) {
@@ -770,7 +778,8 @@ export function parseMarkdownMentionRanges(markdown: string): MarkdownMentionRan
     if (start === null) return;
     if (overlapsProtectedRange(start, start + node.value.length, frontmatterRange)) return;
 
-    splitTextNodeLines(markdown, node.value, start, lineStarts).forEach((range) => {
+    const end = markdownNodeEnd(node) ?? start + node.value.length;
+    splitTextNodeLines(markdown, node.value, start, end, lineStarts).forEach((range) => {
       ranges.push(...removeWikiSourceRanges(range));
     });
   });

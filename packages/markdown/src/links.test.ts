@@ -266,6 +266,19 @@ describe("markdown links", () => {
     ]);
   });
 
+  it.each([
+    ["Alpha &amp; **Alpha & more**", [1, 15]],
+    ["Alpha &amp; [Alpha & more](./note.md)", [1]],
+    ["Alpha \\* **Alpha * more**", [1, 12]]
+  ] as const)("keeps continuation mentions inside their own text node in %s", (line, columns) => {
+    const markdown = "Intro\n" + line;
+    const mentions = findMarkdownUnlinkedMentions(parseMarkdownMentionRanges(markdown), [
+      { id: "alpha", title: "Alpha" }
+    ]);
+
+    expect(mentions.map((mention) => mention.columnNumber)).toEqual(columns);
+  });
+
   it("ignores leading frontmatter while finding mentions", () => {
     const markdown = [
       "---",
