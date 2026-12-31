@@ -8,13 +8,12 @@ import {
   type NativeSpellcheckDictionaryManifest
 } from "./tauri/spellcheck";
 import { requestNativeWebResource } from "./tauri/web-resource";
-import type { SpellcheckLanguage } from "./spellcheck-languages";
+import { isSpellcheckLanguage, spellcheckLanguageOptions, type SpellcheckLanguage } from "./spellcheck-languages";
 
 const dictionaryReleaseBaseUrl = "https://github.com/markrahq/markra-dictionaries/releases/download/spellcheck-v1";
 const dictionaryReleaseManifestUrl = `${dictionaryReleaseBaseUrl}/markra-spellcheck.manifest.json`;
 
-type SpellcheckDictionaryManifestKey = "de" | "en" | "es" | "fr" | "it" | "ptBR" | "ru";
-export type SpellcheckDictionaryManifestSet = Record<SpellcheckDictionaryManifestKey, NativeSpellcheckDictionaryManifest>;
+export type SpellcheckDictionaryManifestSet = Record<SpellcheckLanguage, NativeSpellcheckDictionaryManifest>;
 
 export const spellcheckDictionaryManifests: SpellcheckDictionaryManifestSet = {
   de: {
@@ -30,6 +29,13 @@ export const spellcheckDictionaryManifests: SpellcheckDictionaryManifestSet = {
     sizeBytes: 670_078,
     url: `${dictionaryReleaseBaseUrl}/en_US-4.4.35.trie`,
     version: "4.4.35"
+  },
+  "en-GB": {
+    id: "en-GB",
+    sha256: "7b01ca071ec6e37aa5bd38e50b62a7495225eea26539235c5478404e5b5d6b08",
+    sizeBytes: 900_544,
+    url: `${dictionaryReleaseBaseUrl}/en_GB-5.0.41.trie`,
+    version: "5.0.41"
   },
   es: {
     id: "es-ES",
@@ -52,7 +58,7 @@ export const spellcheckDictionaryManifests: SpellcheckDictionaryManifestSet = {
     url: `${dictionaryReleaseBaseUrl}/it_IT-3.1.6.trie`,
     version: "3.1.6"
   },
-  ptBR: {
+  "pt-BR": {
     id: "pt-BR",
     sha256: "006d09c6612a71436d90303ab7242849b219f4c1f4053c247b702d9d383a6a68",
     sizeBytes: 4_320_636,
@@ -72,33 +78,10 @@ export const defaultSpellcheckDictionaryManifest = spellcheckDictionaryManifests
 let spellcheckDictionaryManifestCache: Promise<SpellcheckDictionaryManifestSet> | null = null;
 
 export function spellcheckDictionaryManifestForLanguage(
-  language: AppLanguage,
+  language: AppLanguage | SpellcheckLanguage,
   manifests: SpellcheckDictionaryManifestSet = spellcheckDictionaryManifests
 ): NativeSpellcheckDictionaryManifest {
-  return manifests[spellcheckDictionaryManifestKeyForLanguage(language)];
-}
-
-function spellcheckDictionaryManifestKeyForLanguage(language: AppLanguage): SpellcheckDictionaryManifestKey {
-  switch (language) {
-    case "de":
-      return "de";
-    case "es":
-      return "es";
-    case "fr":
-      return "fr";
-    case "it":
-      return "it";
-    case "pt-BR":
-      return "ptBR";
-    case "ru":
-      return "ru";
-    case "en":
-    case "ja":
-    case "ko":
-    case "zh-CN":
-    case "zh-TW":
-      return "en";
-  }
+  return isSpellcheckLanguage(language) ? manifests[language] : manifests.en;
 }
 
 export function loadAppSpellcheckDictionaryManifests(): Promise<SpellcheckDictionaryManifestSet> {
@@ -124,26 +107,13 @@ function mergeRemoteSpellcheckDictionaryManifests(body: string): SpellcheckDicti
   if (!isRecord(parsed)) return spellcheckDictionaryManifests;
   if (!isRecord(parsed.dictionaries)) return spellcheckDictionaryManifests;
 
-  return {
-    ...spellcheckDictionaryManifests,
-    ...manifestOverrideForLanguage(parsed.dictionaries, "de", "de"),
-    ...manifestOverrideForLanguage(parsed.dictionaries, "en", "en"),
-    ...manifestOverrideForLanguage(parsed.dictionaries, "es", "es"),
-    ...manifestOverrideForLanguage(parsed.dictionaries, "fr", "fr"),
-    ...manifestOverrideForLanguage(parsed.dictionaries, "it", "it"),
-    ...manifestOverrideForLanguage(parsed.dictionaries, "pt-BR", "ptBR"),
-    ...manifestOverrideForLanguage(parsed.dictionaries, "ru", "ru")
-  };
-}
+  const manifests = { ...spellcheckDictionaryManifests };
+  for (const { code } of spellcheckLanguageOptions) {
+    const manifest = nativeManifestFromReleaseDictionary(parsed.dictionaries[code]);
+    if (manifest) manifests[code] = manifest;
+  }
 
-function manifestOverrideForLanguage(
-  dictionaries: Record<string, unknown>,
-  releaseLanguage: SpellcheckLanguage,
-  manifestKey: SpellcheckDictionaryManifestKey
-): Partial<SpellcheckDictionaryManifestSet> {
-  const manifest = nativeManifestFromReleaseDictionary(dictionaries[releaseLanguage]);
-
-  return manifest ? { [manifestKey]: manifest } : {};
+  return manifests;
 }
 
 function nativeManifestFromReleaseDictionary(value: unknown): NativeSpellcheckDictionaryManifest | null {

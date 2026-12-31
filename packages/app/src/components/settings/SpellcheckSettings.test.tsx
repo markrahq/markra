@@ -76,7 +76,8 @@ describe("SpellcheckSettings", () => {
     expect(screen.getByRole("button", { name: "Download all dictionaries" })).toBeInTheDocument();
     expect(spellcheckSwitch).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByText("Selected")).not.toBeInTheDocument();
-    expect(screen.getByText("English")).toBeInTheDocument();
+    expect(screen.getByText("English (US)")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "English (UK)" })).toBeDisabled();
     expect(screen.getByText("French")).toBeInTheDocument();
     expect(screen.getByText(/4\.5 MB/)).toBeInTheDocument();
     expect(await screen.findByText(/12\.3 MB/)).toBeInTheDocument();
@@ -147,6 +148,40 @@ describe("SpellcheckSettings", () => {
       forceDownload: false
     });
     expect(onUpdatePreferences).not.toHaveBeenCalled();
+  });
+
+  it("switches between downloaded English dictionaries without downloading again", async () => {
+    const onUpdatePreferences = vi.fn();
+    const loadSpellcheckDictionary = vi.fn();
+    const runtime = createDefaultAppRuntime();
+    configureAppRuntime({
+      ...runtime,
+      spellcheck: {
+        ...runtime.spellcheck,
+        getSpellcheckDictionaryStatus: async ({ id }) => ({ downloaded: id === "en-US" || id === "en-GB" }),
+        loadSpellcheckDictionary
+      }
+    });
+
+    const settings = (spellcheckLanguage: "en" | "en-GB") => (
+      <SpellcheckSettings
+        preferences={{ ...defaultEditorPreferences, spellcheckLanguage }}
+        translate={translate}
+        onUpdatePreferences={onUpdatePreferences}
+      />
+    );
+    const { rerender } = render(settings("en"));
+    const us = screen.getByRole("radio", { name: "English (US)" });
+    const uk = screen.getByRole("radio", { name: "English (UK)" });
+    await waitFor(() => expect(us).toBeChecked());
+    fireEvent.click(uk);
+    expect(onUpdatePreferences).toHaveBeenCalledWith({ ...defaultEditorPreferences, spellcheckLanguage: "en-GB" });
+    rerender(settings("en-GB"));
+    expect(uk).toBeChecked();
+    expect(us).not.toBeChecked();
+    fireEvent.click(us);
+    expect(onUpdatePreferences).toHaveBeenLastCalledWith({ ...defaultEditorPreferences, spellcheckLanguage: "en" });
+    expect(loadSpellcheckDictionary).not.toHaveBeenCalled();
   });
 
   it("restores downloaded language pack status from the persistent dictionary cache", async () => {

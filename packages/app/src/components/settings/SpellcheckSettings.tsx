@@ -338,21 +338,32 @@ export function SpellcheckSettings({
               key={language.code}
               className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2"
             >
-              <div className="min-w-0">
-                <div className="flex min-w-0 items-baseline gap-2">
-                  <p className="m-0 truncate text-[13px] leading-5 font-[650] text-(--text-heading)">
-                    {language.label}
-                  </p>
-                  {status === "downloaded" ? (
-                    <span className="text-[11px] leading-4 font-[560] text-(--text-secondary)">
-                      {translate("settings.editor.spellcheckDownloaded")}
+              <label className="flex min-w-0 items-center gap-2 has-enabled:cursor-pointer">
+                <input
+                  type="radio"
+                  name="spellcheckLanguage"
+                  aria-label={language.label}
+                  className="size-3.5 shrink-0 accent-(--accent)"
+                  disabled={status !== "downloaded"}
+                  checked={status === "downloaded" && preferences.spellcheckLanguage === language.code}
+                  onChange={() => onUpdatePreferences({ ...preferences, spellcheckLanguage: language.code })}
+                />
+                <span className="min-w-0">
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <span className="truncate text-[13px] leading-5 font-[650] text-(--text-heading)">
+                      {language.label}
                     </span>
-                  ) : null}
-                </div>
-                <p className="m-0 text-[11px] leading-4 font-[450] text-(--text-secondary)">
-                  v{manifest.version} · {formatDictionarySize(manifest.sizeBytes)}
-                </p>
-              </div>
+                    {status === "downloaded" ? (
+                      <span className="text-[11px] leading-4 font-[560] text-(--text-secondary)">
+                        {translate("settings.editor.spellcheckDownloaded")}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="block text-[11px] leading-4 font-[450] text-(--text-secondary)">
+                    v{manifest.version} · {formatDictionarySize(manifest.sizeBytes)}
+                  </span>
+                </span>
+              </label>
               <div className="flex items-center gap-1">
                 <IconButton
                   disabled={disabled}

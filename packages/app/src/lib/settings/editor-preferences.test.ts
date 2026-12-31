@@ -584,6 +584,7 @@ describe("editor preferences", () => {
     expect(normalizeEditorPreferences({ spellcheckEnabled: false }).spellcheckEnabled).toBe(false);
     expect(normalizeEditorPreferences({ spellcheckEnabled: "native" }).spellcheckEnabled).toBe(false);
     expect(normalizeEditorPreferences({ spellcheckLanguage: "fr" }).spellcheckLanguage).toBe("fr");
+    expect(normalizeEditorPreferences({ spellcheckLanguage: "en-GB" }).spellcheckLanguage).toBe("en-GB");
     expect(normalizeEditorPreferences({ spellcheckLanguage: "zh-CN" }).spellcheckLanguage).toBe("en");
     expect(normalizeEditorPreferences({ spellcheckLanguage: "native" }).spellcheckLanguage).toBe("en");
     expect(normalizeEditorPreferences({
