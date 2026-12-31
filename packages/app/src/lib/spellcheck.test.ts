@@ -1,5 +1,5 @@
 import { createTrieRootFromList, serializeTrie } from "cspell-trie-lib";
-import type { AppLanguage } from "@markra/shared";
+import type { SpellcheckLanguage } from "./spellcheck-languages";
 import { configureAppRuntime, createDefaultAppRuntime, resetAppRuntimeForTests } from "../runtime";
 import {
   createAppSpellcheckerForLanguage,
@@ -31,6 +31,13 @@ describe("app spellcheck", () => {
       body: JSON.stringify({
         releaseTag: "spellcheck-test",
         dictionaries: {
+          "en-GB": {
+            id: "en-GB",
+            version: "9.0.0",
+            url: "https://example.test/gb.trie",
+            sha256: "b".repeat(64),
+            size: 1234
+          },
           fr: {
             id: "fr-FR",
             version: "9.9.9",
@@ -66,6 +73,11 @@ describe("app spellcheck", () => {
       sizeBytes: 12_345_678
     });
     expect(manifests.en).toBe(spellcheckDictionaryManifests.en);
+    expect(spellcheckDictionaryManifestForLanguage("en-GB", manifests)).toMatchObject({
+      id: "en-GB",
+      version: "9.0.0",
+      sizeBytes: 1234
+    });
   });
 
   it("falls back to bundled dictionary metadata when the remote manifest fails", async () => {
@@ -108,13 +120,14 @@ describe("app spellcheck", () => {
 
   it.each([
     ["en", "en-US", "en_US-4.4.35.trie"],
+    ["en-GB", "en-GB", "en_GB-5.0.41.trie"],
     ["fr", "fr-FR", "fr_FR-2.3.2.trie"],
     ["de", "de-DE", "de_DE-4.1.2.trie"],
     ["es", "es-ES", "es_ES-3.0.8.trie"],
     ["pt-BR", "pt-BR", "pt_BR-2.4.2.trie"],
     ["it", "it-IT", "it_IT-3.1.6.trie"],
     ["ru", "ru-RU", "ru_RU-2.3.2.trie"]
-  ] satisfies Array<[AppLanguage, string, string]>)(
+  ] satisfies Array<[SpellcheckLanguage, string, string]>)(
     "maps %s to the %s spellcheck dictionary",
     (language, id, filename) => {
       const manifest = spellcheckDictionaryManifestForLanguage(language);
