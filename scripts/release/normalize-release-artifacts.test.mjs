@@ -97,6 +97,19 @@ test("release workflow builds Linux ARM64 bundles", () => {
   assert.match(linuxArm64Entry, /args:\s*--target aarch64-unknown-linux-gnu/);
 });
 
+test("release workflow builds Windows ARM64 bundles", () => {
+  const windowsArm64Entry = readReleaseMatrixEntry("Windows (ARM64)");
+
+  assert.match(windowsArm64Entry, /artifact_name:\s*Windows-arm64/);
+  assert.match(windowsArm64Entry, /os:\s*windows-11-arm/);
+  assert.match(windowsArm64Entry, /target:\s*aarch64-pc-windows-msvc/);
+  assert.match(windowsArm64Entry, /asset_platform:\s*windows/);
+  assert.match(windowsArm64Entry, /asset_arch:\s*arm64/);
+  assert.match(windowsArm64Entry, /updater_platform:\s*windows-aarch64/);
+  assert.match(windowsArm64Entry, /portable_updater_platform:\s*windows-portable-aarch64/);
+  assert.match(windowsArm64Entry, /args:\s*--target aarch64-pc-windows-msvc/);
+});
+
 test("release workflow validates the web package version", () => {
   const validateStep = readReleaseStep("Validate release version");
 

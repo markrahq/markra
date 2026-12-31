@@ -63,7 +63,7 @@ On macOS, install with Homebrew:
 brew install --cask markrahq/tap/markra
 ```
 
-Download the latest desktop builds from [GitHub Releases](https://github.com/markrahq/markra/releases/latest): macOS Apple Silicon/Intel, Windows installer/portable, and Linux AppImage/DEB/RPM/Arch Linux packages.
+Download the latest desktop builds from [GitHub Releases](https://github.com/markrahq/markra/releases/latest): macOS Apple Silicon/Intel, Windows x64/ARM64 installer/portable, and Linux AppImage/DEB/RPM/Arch Linux packages.
 
 On Arch Linux, download the x64 package from the release and install it with:
 
