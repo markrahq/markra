@@ -1,3 +1,19 @@
+## [2.15.0](https://github.com/markrahq/markra/compare/v2.14.15...v2.15.0) (2026-12-31)
+
+### Features
+
+* **spellcheck:** support British English and switch installed dictionaries ([#842](https://github.com/markrahq/markra/issues/842)) ([e3ba3b3](https://github.com/markrahq/markra/commit/e3ba3b30e09c2bd1087ed3c21d7bcba79d01dfa7)), closes [#841](https://github.com/markrahq/markra/issues/841)
+
+### Bug Fixes
+
+* **desktop:** restore standard macOS window shortcuts ([#832](https://github.com/markrahq/markra/issues/832)) ([5bacd16](https://github.com/markrahq/markra/commit/5bacd1635e673e1a7ace110c248da3200db6e3a1))
+* **export:** explain missing PDF browser dependency ([#835](https://github.com/markrahq/markra/issues/835)) ([3c22a53](https://github.com/markrahq/markra/commit/3c22a533629dc92af61df510e1a1c452260775ee))
+* **markdown:** correct mention offsets on continuation lines ([#840](https://github.com/markrahq/markra/issues/840)) ([78877f3](https://github.com/markrahq/markra/commit/78877f3b293f9cce42f9f5b4ecd1fe345f1b5ca9))
+
+### Performance Improvements
+
+* **editor:** reduce typing overhead in large Markdown documents ([#838](https://github.com/markrahq/markra/issues/838)) ([663389a](https://github.com/markrahq/markra/commit/663389ab287d8c0cd89331b16b60cc2a506f599d))
+
 ## [2.14.15](https://github.com/markrahq/markra/compare/v2.14.14...v2.14.15) (2026-12-22)
 
 ### Features
