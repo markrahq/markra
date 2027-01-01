@@ -2,6 +2,7 @@ import { syntaxTree } from "@codemirror/language";
 import {
   EditorSelection,
   EditorState,
+  Transaction,
   type EditorState as CodeMirrorState,
 } from "@codemirror/state";
 import {
@@ -359,13 +360,18 @@ export function addCodeMirrorBlockBelow(
   if (view.state.facet(EditorState.readOnly)) return false;
   const block = blockByFrom(view.state, blockFrom);
   if (!block) return false;
-  view.dispatch({
+  const insertion = view.state.update({
     changes: { from: block.to, insert: "\n\n" },
     selection: EditorSelection.cursor(block.to + 1),
     scrollIntoView: true,
     userEvent: "input",
   });
-  openMarkraSlashMenu(view);
+  view.dispatch(insertion);
+  openMarkraSlashMenu(view, {
+    annotations: Transaction.addToHistory.of(false),
+    changes: insertion.changes.invert(insertion.startState.doc),
+    selection: insertion.startState.selection,
+  });
   return true;
 }
 

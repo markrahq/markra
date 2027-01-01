@@ -1,14 +1,21 @@
 import { history, undo } from "@codemirror/commands";
 import { EditorSelection, EditorState, type Extension } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  addCodeMirrorBlockBelow,
   codeMirrorBlockDragPlugin,
   moveCodeMirrorBlock,
   readCodeMirrorBlockRanges,
 } from "./block-drag.ts";
 import { horizontalRulePlugin } from "./horizontal-rule.ts";
-import { getMarkraSlashMenuState, liveMarkdown } from "./index.ts";
+import {
+  blocksPlugin,
+  closeMarkraSlashMenu,
+  getMarkraSlashMenuState,
+  liveMarkdown,
+  runMarkraSlashMenuAction,
+} from "./index.ts";
 import "./dom.test-support.ts";
 
 const views: EditorView[] = [];
@@ -27,7 +34,11 @@ function createView(
       extensions: [
         history(),
         liveMarkdown({
-          plugins: [codeMirrorBlockDragPlugin(), horizontalRulePlugin()],
+          plugins: [
+            blocksPlugin(),
+            codeMirrorBlockDragPlugin(),
+            horizontalRulePlugin(),
+          ],
           slashMenu: true,
         }),
         EditorState.readOnly.of(readOnly),
@@ -464,6 +475,58 @@ describe("codeMirrorBlockDragPlugin", () => {
       source: "virtual",
     });
     expect(view.dom.querySelectorAll(".markra-block-add-button")).toHaveLength(4);
+  });
+
+  it("discards only the new blank block on Escape without an undo step", () => {
+    const doc = "First\n\n\n\nLast";
+    const view = createView(doc);
+    const selection = view.state.selection;
+    addCodeMirrorBlockBelow(view, 0);
+
+    runScopeHandlers(
+      view,
+      new KeyboardEvent("keydown", { key: "Escape" }),
+      "editor",
+    );
+
+    expect(getMarkraSlashMenuState(view).open).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+    expect(view.state.selection.eq(selection)).toBe(true);
+    expect(undo(view)).toBe(false);
+  });
+
+  it.each([[5, 5], [13, 11]])(
+    "discards a pending block when moving the caret to %i",
+    (head, expected) => {
+      const view = createView("First\n\nLast");
+      addCodeMirrorBlockBelow(view, 0);
+
+      view.dispatch({ selection: EditorSelection.cursor(head) });
+
+      expect(getMarkraSlashMenuState(view).open).toBe(false);
+      expect(view.state.doc.toString()).toBe("First\n\nLast");
+      expect(view.state.selection.main.head).toBe(expected);
+    },
+  );
+
+  it("keeps text typed before dismissing the block menu", () => {
+    const view = createView("First");
+    addCodeMirrorBlockBelow(view, 0);
+    view.dispatch(view.state.replaceSelection("draft"));
+
+    expect(closeMarkraSlashMenu(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("First\ndraft\n");
+  });
+
+  it("keeps a chosen block when dismissing the next menu", () => {
+    const view = createView("First");
+    addCodeMirrorBlockBelow(view, 0);
+    expect(runMarkraSlashMenuAction(view, "block.heading.2")).toBe(true);
+    expect(view.state.doc.toString()).toBe("First\n## \n");
+
+    addCodeMirrorBlockBelow(view, 0);
+    expect(closeMarkraSlashMenu(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("First\n## \n");
   });
 
   it("keeps later block controls mounted while typing plain text before them", () => {

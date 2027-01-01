@@ -7,6 +7,7 @@ import {
   StateField,
   type Extension,
   type Transaction,
+  type TransactionSpec,
 } from "@codemirror/state";
 import { keymap, type EditorView } from "@codemirror/view";
 import {
@@ -41,13 +42,14 @@ interface SuppressedRange {
 
 interface InternalSlashMenuState {
   active: SlashMenuRange | null;
+  onCancel?: TransactionSpec;
   selectedIndex: number;
   suppressed: SuppressedRange | null;
 }
 
 type SlashMenuEffect =
   | { type: "close" }
-  | { type: "open" }
+  | { type: "open"; onCancel?: TransactionSpec }
   | { index: number; type: "select" };
 
 interface SyntaxNodeLike {
@@ -165,6 +167,7 @@ const slashMenuField = StateField.define<InternalSlashMenuState>({
     if (effect?.type === "open") {
       return {
         active: virtualRangeFromState(transaction.state),
+        onCancel: effect.onCancel,
         selectedIndex: 0,
         suppressed: null,
       };
@@ -182,6 +185,8 @@ const slashMenuField = StateField.define<InternalSlashMenuState>({
 
     return {
       active,
+      // Editing the provisional line commits it, even if the menu stays open.
+      onCancel: active && !transaction.docChanged ? previous.onCancel : undefined,
       selectedIndex:
         effect?.type === "select"
           ? effect.index
@@ -225,8 +230,30 @@ const slashMenuKeymap = Prec.highest(
   ]),
 );
 
+function cancelOnCaretMove(transaction: Transaction) {
+  if (transaction.docChanged || !transaction.selection) return transaction;
+  const { onCancel } = transaction.startState.field(slashMenuField);
+  if (!onCancel || transaction.selection.eq(transaction.startState.selection)) {
+    return transaction;
+  }
+
+  // Map the new selection through the cancellation instead of restoring the old one.
+  return [
+    transaction,
+    {
+      ...onCancel,
+      effects: updateSlashMenu.of({ type: "close" }),
+      selection: undefined,
+    },
+  ];
+}
+
 export function markraSlashMenu(): Extension {
-  return [slashMenuField, slashMenuKeymap];
+  return [
+    slashMenuField,
+    slashMenuKeymap,
+    EditorState.transactionFilter.of(cancelOnCaretMove),
+  ];
 }
 
 export function getMarkraSlashMenuState(
@@ -268,9 +295,12 @@ export function getMarkraSlashMenuState(
   };
 }
 
-export function openMarkraSlashMenu(view: EditorView) {
+export function openMarkraSlashMenu(
+  view: EditorView,
+  onCancel?: TransactionSpec,
+) {
   if (!virtualRangeFromState(view.state)) return false;
-  view.dispatch({ effects: updateSlashMenu.of({ type: "open" }) });
+  view.dispatch({ effects: updateSlashMenu.of({ type: "open", onCancel }) });
   // Toolbar buttons take DOM focus before their click handler runs. Restore it
   // so CodeMirror receives the menu's Arrow/Enter/Escape keybindings.
   view.focus();
@@ -278,8 +308,12 @@ export function openMarkraSlashMenu(view: EditorView) {
 }
 
 export function closeMarkraSlashMenu(view: EditorView) {
-  if (!internalState(view)?.active) return false;
-  view.dispatch({ effects: updateSlashMenu.of({ type: "close" }) });
+  const menu = internalState(view);
+  if (!menu?.active) return false;
+  view.dispatch({
+    ...menu.onCancel,
+    effects: updateSlashMenu.of({ type: "close" }),
+  });
   return true;
 }
 
