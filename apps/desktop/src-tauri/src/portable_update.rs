@@ -16,7 +16,11 @@ use zip::ZipArchive;
 
 pub(crate) const PORTABLE_MANIFEST_NAME: &str = "markra-portable.json";
 const PORTABLE_ARCHIVE_ROOT: &str = "Markra";
-const PORTABLE_UPDATE_TARGET: &str = "windows-portable-x86_64";
+const PORTABLE_UPDATE_TARGET: &str = if cfg!(target_arch = "aarch64") {
+    "windows-portable-aarch64"
+} else {
+    "windows-portable-x86_64"
+};
 const PORTABLE_UPDATE_WORK_DIR: &str = ".markra-update";
 const PORTABLE_UPDATE_HELPER_PREFIX: &str = "markra-portable-helper-";
 pub(crate) const PORTABLE_UPDATE_HELPER_ARG: &str = "--apply-portable-update";

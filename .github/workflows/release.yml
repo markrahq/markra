@@ -80,11 +80,23 @@ jobs:
             asset_platform: windows
             asset_arch: x64
             updater_platform: windows-x86_64
+            portable_updater_platform: windows-portable-x86_64
             args: --target x86_64-pc-windows-msvc
+          - name: Windows (ARM64)
+            artifact_name: Windows-arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            asset_platform: windows
+            asset_arch: arm64
+            updater_platform: windows-aarch64
+            portable_updater_platform: windows-portable-aarch64
+            args: --target aarch64-pc-windows-msvc
 
     name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # A failed Windows ARM64 build must not hold back the release.
+    continue-on-error: ${{ matrix.target == 'aarch64-pc-windows-msvc' }}
 
     steps:
       - name: Checkout repository
@@ -319,10 +331,11 @@ jobs:
         continue-on-error: true
         shell: pwsh
         env:
+          ASSET_ARCH: ${{ matrix.asset_arch }}
           TARGET: ${{ matrix.target }}
         run: |
           $wixToolsDir = Join-Path $env:LOCALAPPDATA "tauri\WixTools314"
-          $wixBuildDir = Join-Path $env:DESKTOP_DIR "src-tauri\target\$env:TARGET\release\wix\x64"
+          $wixBuildDir = Join-Path $env:DESKTOP_DIR "src-tauri\target\$env:TARGET\release\wix\$env:ASSET_ARCH"
           $lightExe = Join-Path $wixToolsDir "light.exe"
           $localePath = Join-Path $wixBuildDir "locale.wxl"
           $outputPath = Join-Path $wixBuildDir "diagnostic.msi"
@@ -533,8 +546,8 @@ jobs:
         shell: bash
         env:
           ARTIFACT_PATHS_RAW: ${{ steps.bundle_paths.outputs.paths }}
-          OUTPUT_PATH: release-metadata.windows-portable-x86_64.json
-          UPDATER_PLATFORM: windows-portable-x86_64
+          OUTPUT_PATH: release-metadata.${{ matrix.portable_updater_platform }}.json
+          UPDATER_PLATFORM: ${{ matrix.portable_updater_platform }}
         run: node .release-scripts/scripts/release/create-updater-metadata.mjs
 
       - name: Upload workflow artifacts
